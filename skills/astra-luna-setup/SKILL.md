@@ -1,9 +1,9 @@
 ---
 name: astra-luna-setup
-description: Set up the Astra/Luna Codex orchestrator in an existing target repository with project-local scope and conflict checks. Use when someone asks to install or prepare this orchestrator; do not use for ordinary coding tasks.
+description: Set up the Astra/Sol/Luna Codex orchestrator in an existing target repository with project-local scope and conflict checks. Use when someone asks to install or prepare this orchestrator; do not use for ordinary coding tasks.
 ---
 
-# Astra/Luna setup
+# Astra/Sol/Luna setup
 
 Use the official repository as the source of the selected profile:
 `https://github.com/donvito/codex-astra-luna-orchestrator`.
@@ -23,20 +23,30 @@ Use the official repository as the source of the selected profile:
 
 ## Procedure
 
-1. Determine the target path and the user's Codex plan. If the plan is unknown,
-   ask before selecting `pro` or `plus`.
-2. If the current directory is the checked-out source repository, run its
-   `setup.sh` or `setup.ps1`. Otherwise clone the official repository into a
-   temporary directory, pin the inspected revision, and run the matching setup
-   script from there.
-3. Prefer the two-subagent profile for a first pilot. Do not silently choose a
-   high-cost profile or enable a global installation.
-4. Let the installer handle its existing-file checks. If the target already
-   has project instructions, show the proposed `AGENTS.md` append before
-   accepting it.
-5. Validate the resulting TOML, role files, skill frontmatter, and
-   `git diff --check`. State that a new Codex task started in the target repo is
-   still required to prove runtime loading.
+1. Determine the target path and any profile the user requested. Use a local
+   checkout of the official source, or clone it into a temporary directory.
+   Inspect and pin the source revision before running anything from it.
+2. Read that revision's README profile table and `profiles/` configurations.
+   Support all listed profiles, including `GPT6-SolMax-LunaMax` and
+   `GPT6-SolMedium-LunaMax`; do not restrict selection to `pro` and `plus`.
+   Honor an explicit profile choice. Otherwise clarify the user's plan and
+   model access as needed, and suggest a two-subagent profile for a first pilot
+   when appropriate. Do not silently choose a high-cost profile.
+3. Start with a read-only preview of the selected profile, its models and
+   concurrency, and the target paths it would add, replace, or append to.
+   The installers are interactive and have no dry-run flag; do this comparison
+   without running them. Include existing and ignored setup files in the
+   inspection. Show any proposed `AGENTS.md` append and preserve unrelated
+   configuration; skip a component if replacing it would discard settings the
+   user has not authorized changing.
+4. Run `setup.sh` on macOS/Linux or `setup.ps1` on Windows from the inspected
+   source checkout, supplying the target repository and selected profile.
+   Let the installer handle its existing-file checks and confirmation prompts.
+5. Validate the resulting TOML, role model IDs and paths against the selected
+   source profile, skill frontmatter, and `git diff --check`. Inspect newly
+   added and ignored files as well as the tracked diff. Report skipped
+   components. State that the target must be trusted in Codex and a new Codex
+   task started there is still required to prove runtime loading.
 6. Keep the generated setup files in the target repository and suggest a small
    commit. Push only when the user explicitly asks.
 
