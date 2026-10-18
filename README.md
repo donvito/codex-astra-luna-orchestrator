@@ -102,6 +102,20 @@ my-project/
 `profiles/<profile>/agents/` becomes `.agents/`. The root `AGENTS.md` is
 copied to the target, or its instructions are appended if that file exists.
 
+### Installable setup skill
+
+The optional `astra-luna-setup` Codex skill guides this project-scoped setup
+from another repository. Install it with:
+
+```sh
+npx skills add https://github.com/donvito/codex-astra-luna-orchestrator --skill astra-luna-setup
+```
+
+Open the target repository in Codex and invoke `$astra-luna-setup`. The skill
+previews the selected profile and affected files before running the existing
+installer, checks for conflicts, and keeps the orchestrator configuration
+project-local. It supports all profiles listed below, including the Sol profiles.
+
 ## How to use the skill
 
 From the target repository, launch Codex CLI. For the example above:
