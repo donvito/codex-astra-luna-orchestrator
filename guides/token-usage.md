@@ -30,7 +30,7 @@ two-child profiles. Repeat runs rather than treating one sample as a benchmark.
 Record Codex version, actual role/model/effort, children, retries, escalation
 reason, uncached/cached input, output/reasoning tokens, elapsed time, test
 results and material review findings. Verify all relevant children were counted.
-Measure total successful-task cost, not only per-token tariffs. Luna/max can
+Measure total successful-task cost, not only per-token tariffs. Different efforts can
 use more reasoning and time than lower efforts even at a lower token price.
 
 | Task | Profile | Sol usage | Luna usage | Astra usage | Children/retries | Elapsed | Verified result |
