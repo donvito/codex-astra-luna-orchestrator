@@ -57,10 +57,10 @@ class InstallerCases:
         result, home, codex_home = self.run_global(["1", ""])
         self.assert_success(result)
         config = tomllib.loads((codex_home / "config.toml").read_text(encoding="utf-8"))
-        self.assertEqual(config["model"], "gpt-6.1-sol")
+        self.assertEqual(config["model"], "gpt-6.2-sol")
         self.assertEqual(config["model_reasoning_effort"], "high")
-        self.assertEqual(config["agents"]["default_subagent_model"], "gpt-6-luna")
-        self.assertEqual(config["agents"]["default_subagent_reasoning_effort"], "max")
+        self.assertEqual(config["agents"]["default_subagent_model"], "gpt-6.2-sol")
+        self.assertEqual(config["agents"]["default_subagent_reasoning_effort"], "high")
         self.assertTrue((codex_home / "agents/reviewer.toml").is_file())
         self.assertTrue((home / ".agents/skills/sol-orchestrator/SKILL.md").is_file())
         self.assertTrue((codex_home / "AGENTS.md").is_file())
@@ -71,7 +71,7 @@ class InstallerCases:
         self.assert_success(result)
         merged_text = (codex_home / "config.toml").read_text(encoding="utf-8")
         merged = tomllib.loads(merged_text)
-        self.assertEqual(merged["model"], "gpt-6.1-sol")
+        self.assertEqual(merged["model"], "gpt-6.2-sol")
         self.assertEqual(merged["model_reasoning_effort"], "high")
         self.assertEqual(merged["custom_setting"], "keep")
         self.assertEqual(merged["mcp_servers"]["demo"]["command"], "demo")
@@ -126,7 +126,7 @@ class InstallerCases:
         result = self.run_setup(["1", "y", "y", "n", "n"])
         self.assert_success(result)
         self.assertEqual(extra.read_text(encoding="utf-8"), "keep this")
-        self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["model"], "gpt-6.1-sol")
+        self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["model"], "gpt-6.2-sol")
 
     def test_agents_append_is_idempotent(self):
         path = self.target / "AGENTS.md"
@@ -160,11 +160,15 @@ class InstallerCases:
         self.assertEqual(path.read_bytes(), before)
         self.assertEqual(path.with_name("AGENTS.md.bak").read_text(encoding="utf-8"), original)
         for role, model, effort in (
-            ("explorer", "gpt-6-luna", "medium"), ("researcher", "gpt-6-luna", "max"),
-            ("implementer", "gpt-6-luna", "max"), ("worker", "gpt-6-luna", "max"),
-            ("tester", "gpt-6-luna", "high"), ("debugger", "gpt-6.1-sol", "high"),
-            ("reviewer", "gpt-6.1-sol", "high"), ("architect", "gpt-6.1-sol", "xhigh"),
+            ("explorer", "gpt-6.1-terra", "medium"), ("researcher", "gpt-6.1-terra", "high"),
+            ("implementer", "gpt-6.2-sol", "high"), ("worker", "gpt-6.2-sol", "high"),
+            ("tester", "gpt-6.1-terra", "high"), ("debugger", "gpt-6.2-sol", "high"),
+            ("reviewer", "gpt-6.2-sol", "high"), ("architect", "gpt-6.2-sol", "xhigh"),
             ("escalation", "gpt-6-astra", "high"),
+            ("frontend-designer", "gpt-6.2-sol", "xhigh"),
+            ("visual-qa", "gpt-6.1-terra", "high"),
+            ("security-reviewer", "gpt-6.2-sol", "xhigh"),
+            ("utility-worker", "gpt-6-luna", "medium"),
         ):
             with self.subTest(role=role):
                 config = tomllib.loads((codex_home / "agents" / (role + ".toml")).read_text(encoding="utf-8"))
@@ -239,14 +243,14 @@ class InstallerCases:
         result, _, codex_home = self.run_global(["3", ""], original)
         self.assert_success(result)
         merged = tomllib.loads((codex_home / "config.toml").read_text(encoding="utf-8"))
-        self.assertEqual(merged.get("model"), "gpt-6.1-sol")
+        self.assertEqual(merged.get("model"), "gpt-6.2-sol")
         self.assertEqual(merged.get("model_reasoning_effort"), "high")
         self.assertEqual(merged.get("sandbox_mode"), "workspace-write")
         self.assertEqual(merged["profiles"]["custom"]["model"], "keep-model")
         self.assertEqual(merged["profiles"]["custom"]["sandbox_mode"], "read-only")
         self.assertEqual(merged["mcp_servers"]["demo"]["command"], "keep-command")
         self.assertEqual(merged["agents"]["max_concurrent_threads_per_session"], 2)
-        self.assertEqual(merged["agents"]["default_subagent_model"], "gpt-6-luna")
+        self.assertEqual(merged["agents"]["default_subagent_model"], "gpt-6.2-sol")
 
     def test_can_skip_every_component(self):
         result = self.run_setup(["1", "n", "n", "n"])

@@ -12,6 +12,6 @@ Choose option 1 by default or option 3 to limit concurrency. The installer
 also accepts the four profile directory names. It does not provision model
 access, estimate quota or promise cheaper execution for any subscription.
 
-Update the root config, all nine role files (including the compatible `worker`),
+Update the root config, all thirteen role files (including the compatible `worker`),
 skill and managed instructions together. See [migration](migration.md).
 Measure your environment with [token usage](token-usage.md).

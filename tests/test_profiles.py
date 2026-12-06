@@ -7,15 +7,19 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = {"pro": 4, "plus": 4, "pro-max-2-subagents": 2, "plus-max-2-subagents": 2}
 ROLES = {
-    "explorer": ("gpt-6-luna", "medium", "read-only"),
-    "researcher": ("gpt-6-luna", "max", "read-only"),
-    "implementer": ("gpt-6-luna", "max", "workspace-write"),
-    "worker": ("gpt-6-luna", "max", "workspace-write"),
-    "tester": ("gpt-6-luna", "high", "workspace-write"),
-    "debugger": ("gpt-6.1-sol", "high", "workspace-write"),
-    "reviewer": ("gpt-6.1-sol", "high", "read-only"),
-    "architect": ("gpt-6.1-sol", "xhigh", "read-only"),
+    "explorer": ("gpt-6.1-terra", "medium", "read-only"),
+    "researcher": ("gpt-6.1-terra", "high", "read-only"),
+    "implementer": ("gpt-6.2-sol", "high", "workspace-write"),
+    "worker": ("gpt-6.2-sol", "high", "workspace-write"),
+    "tester": ("gpt-6.1-terra", "high", "workspace-write"),
+    "debugger": ("gpt-6.2-sol", "high", "workspace-write"),
+    "reviewer": ("gpt-6.2-sol", "high", "read-only"),
+    "architect": ("gpt-6.2-sol", "xhigh", "read-only"),
     "escalation": ("gpt-6-astra", "high", "read-only"),
+    "frontend-designer": ("gpt-6.2-sol", "xhigh", "workspace-write"),
+    "visual-qa": ("gpt-6.1-terra", "high", "read-only"),
+    "security-reviewer": ("gpt-6.2-sol", "xhigh", "read-only"),
+    "utility-worker": ("gpt-6-luna", "medium", "workspace-write"),
 }
 
 
@@ -29,7 +33,7 @@ class ProfileTests(unittest.TestCase):
             with self.subTest(profile=profile):
                 config = read_toml(ROOT / "profiles" / profile / "codex/config.toml")
                 self.assertEqual((config["model"], config["model_reasoning_effort"]),
-                                 ("gpt-6.1-sol", "high"))
+                                 ("gpt-6.2-sol", "high"))
 
     def test_defaults_limits_and_approvals(self):
         for profile, limit in PROFILES.items():
@@ -39,8 +43,8 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(config["sandbox_mode"], "workspace-write")
                 self.assertEqual(config["agents"], {
                     "enabled": True, "max_concurrent_threads_per_session": limit,
-                    "default_subagent_model": "gpt-6-luna",
-                    "default_subagent_reasoning_effort": "max",
+                    "default_subagent_model": "gpt-6.2-sol",
+                    "default_subagent_reasoning_effort": "high",
                 })
 
     def test_named_roles_use_approved_models_efforts_and_sandboxes(self):
@@ -89,6 +93,7 @@ class ProfileTests(unittest.TestCase):
                     self.assertIn(phrase, content)
                 self.assertNotIn("gpt-5.6-", content)
                 self.assertNotIn("astra-orchestrator", content)
+                self.assertIn("A successful build is not visual verification", content)
 
     def test_compatibility_aliases_are_identical(self):
         def files(profile):
@@ -126,7 +131,7 @@ class ProfileTests(unittest.TestCase):
                     config = tomllib.loads(match.group(1))
                     if "model" in config:
                         self.assertEqual((config["model"], config["model_reasoning_effort"]),
-                                         ("gpt-6.1-sol", "high"))
+                                         ("gpt-6.2-sol", "high"))
                 for link in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", content):
                     if "://" not in link and link != "LICENSE":
                         self.assertTrue((path.parent / link).exists(), (path.name, link))

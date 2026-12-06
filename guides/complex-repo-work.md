@@ -2,18 +2,18 @@
 
 Use the standard [GPT-6 matrix](../README.md#model-matrix), not Sol for every task.
 The Sol/high root establishes acceptance criteria, dependencies and ownership.
-Luna/medium explores bounded paths; Luna/max researches current primary sources
-and implements bounded changes. Keep shared interfaces and dependent writes
+Terra/medium explores bounded paths; Terra/high researches current primary sources;
+Sol/high implements bounded changes. Keep shared interfaces and dependent writes
 sequential, even when independent exploration can run concurrently.
 
 Route causal cross-component failures, concurrency and performance investigations
 to the Sol/high debugger. Structural contracts, migrations and high-impact
 tradeoffs go to the read-only Sol/xhigh architect. These roles can be selected
-up front when risk warrants; Luna does not have to fail first.
+up front when risk warrants; A utility task does not have to fail first.
 
-A Luna implementation receives at most one corrective retry with useful feedback
+A Sol implementation receives at most one corrective retry with useful feedback
 before Sol diagnosis. Review the resulting material diff in a fresh Sol/high
-reviewer context, test with Luna/high, and verify the integrated state at root.
+reviewer context, test with Terra/high, and verify the integrated state at root.
 Architecture, debugger and reviewer are distinct responsibilities, not a mandate
 to spawn every role.
 

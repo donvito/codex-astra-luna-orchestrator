@@ -31,9 +31,9 @@ project `config.toml` replacement replaces the entire file; it is not a
 semantic TOML merge. For customized project config, decline that component
 and merge manually:
 
-- root `gpt-6-sol` / `high`, existing approval and sandbox policy reviewed;
-- enabled root agents, desired child ceiling, default `gpt-6-luna` / `max`;
-- all nine role files from the selected profile, not just the default model;
+- root `gpt-6.2-sol` / `high`, existing approval and sandbox policy reviewed;
+- enabled root agents, desired child ceiling, default `gpt-6.2-sol` / `high`;
+- all thirteen role files from the selected profile, not just the default model;
 - new skill and managed instructions, without leaving an old policy active.
 
 The [matrix](../README.md#model-matrix) defines explicit role overrides.

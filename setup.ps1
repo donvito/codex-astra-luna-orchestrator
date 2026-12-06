@@ -9,7 +9,7 @@ $banner = @'
 +---------------------------------------+
 |          CODEX ORCHESTRATOR           |
 |       Plan with Sol High.             |
-|       Execute with Luna Max.          |
+|       Execute with Sol High.          |
 |       Review with Sol High.           |
 +---------------------------------------+
 '@
@@ -66,10 +66,10 @@ function Read-Scope {
 
 function Read-Plan {
     [Console]::WriteLine('Choose Profile to install')
-    [Console]::WriteLine('  1) Pro (4 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Luna (max) implements; Sol (high) reviews')
-    [Console]::WriteLine('  2) Plus (compatibility alias, 4 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Luna (max) implements; Sol (high) reviews')
-    [Console]::WriteLine('  3) Pro (max 2 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Luna (max) implements; Sol (high) reviews')
-    [Console]::WriteLine('  4) Plus (compatibility alias, max 2 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Luna (max) implements; Sol (high) reviews')
+    [Console]::WriteLine('  1) Pro (4 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Sol (high) implements; Sol (high) reviews')
+    [Console]::WriteLine('  2) Plus (compatibility alias, 4 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Sol (high) implements; Sol (high) reviews')
+    [Console]::WriteLine('  3) Pro (max 2 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Sol (high) implements; Sol (high) reviews')
+    [Console]::WriteLine('  4) Plus (compatibility alias, max 2 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Sol (high) implements; Sol (high) reviews')
 
     while ($true) {
         [Console]::Write('Select plan [1-4] (default 1): ')
@@ -389,7 +389,7 @@ function Merge-GlobalConfig {
     $backup = "$DestinationConfig.bak"
     Copy-Item -LiteralPath $DestinationConfig -Destination $backup -Force
     $rootValues = [ordered]@{
-        model = 'model = "gpt-6.1-sol"'
+        model = 'model = "gpt-6.2-sol"'
         model_reasoning_effort = 'model_reasoning_effort = "high"'
         approval_policy = 'approval_policy = "on-request"'
         sandbox_mode = 'sandbox_mode = "workspace-write"'
@@ -397,8 +397,8 @@ function Merge-GlobalConfig {
     $agentValues = [ordered]@{
         enabled = 'enabled = true'
         max_concurrent_threads_per_session = if ($source -match 'max_concurrent_threads_per_session\s*=\s*2') { 'max_concurrent_threads_per_session = 2' } else { 'max_concurrent_threads_per_session = 4' }
-        default_subagent_model = 'default_subagent_model = "gpt-6-luna"'
-        default_subagent_reasoning_effort = 'default_subagent_reasoning_effort = "max"'
+        default_subagent_model = 'default_subagent_model = "gpt-6.2-sol"'
+        default_subagent_reasoning_effort = 'default_subagent_reasoning_effort = "high"'
     }
     $lines = @($existing -split "\r?\n")
     $output = [System.Collections.Generic.List[string]]::new()

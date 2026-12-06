@@ -8,7 +8,7 @@ cat <<'BANNER'
 +---------------------------------------+
 |          CODEX ORCHESTRATOR           |
 |       Plan with Sol High.             |
-|       Execute with Luna Max.          |
+|       Execute with Sol High.          |
 |       Review with Sol High.           |
 +---------------------------------------+
 BANNER
@@ -117,10 +117,10 @@ select_scope() {
 select_plan() {
     printf '%s\n' 'Choose Profile to install'
     # Keep the original profiles first for existing numeric selections.
-    printf '%s\n' '  1) Pro (4 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Luna (max) implements; Sol (high) reviews'
-    printf '%s\n' '  2) Plus (compatibility alias, 4 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Luna (max) implements; Sol (high) reviews'
-    printf '%s\n' '  3) Pro (max 2 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Luna (max) implements; Sol (high) reviews'
-    printf '%s\n' '  4) Plus (compatibility alias, max 2 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Luna (max) implements; Sol (high) reviews'
+    printf '%s\n' '  1) Pro (4 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Sol (high) implements; Sol (high) reviews'
+    printf '%s\n' '  2) Plus (compatibility alias, 4 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Sol (high) implements; Sol (high) reviews'
+    printf '%s\n' '  3) Pro (max 2 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Sol (high) implements; Sol (high) reviews'
+    printf '%s\n' '  4) Plus (compatibility alias, max 2 subagents) - GPT-6 Sol (high) orchestrates; GPT-6 Sol (high) implements; Sol (high) reviews'
 
     while :; do
         printf '%s' 'Select plan [1-4] (default 1): '
@@ -266,7 +266,7 @@ merge_global_config() {
         BEGIN { section="" }
         function emit_root() {
             if (root_done) return
-            if (!r_model) print "model = \"gpt-6.1-sol\""
+            if (!r_model) print "model = \"gpt-6.2-sol\""
             if (!r_effort) print "model_reasoning_effort = \"high\""
             if (!r_approval) print "approval_policy = \"on-request\""
             if (!r_sandbox) print "sandbox_mode = \"workspace-write\""
@@ -275,8 +275,8 @@ merge_global_config() {
         function emit_agents() {
             if (!a_enabled) print "enabled = true"
             if (!a_limit) print "max_concurrent_threads_per_session = " limit
-            if (!a_model) print "default_subagent_model = \"gpt-6-luna\""
-            if (!a_effort) print "default_subagent_reasoning_effort = \"max\""
+            if (!a_model) print "default_subagent_model = \"gpt-6.2-sol\""
+            if (!a_effort) print "default_subagent_reasoning_effort = \"high\""
         }
         /^[[:space:]]*\[/ {
             emit_root()
@@ -286,15 +286,15 @@ merge_global_config() {
             if (section=="agents") agents_found=1
             print; next
         }
-        section=="" && /^[[:space:]]*model[[:space:]]*=/ { print "model = \"gpt-6.1-sol\""; r_model=1; next }
+        section=="" && /^[[:space:]]*model[[:space:]]*=/ { print "model = \"gpt-6.2-sol\""; r_model=1; next }
         section=="" && /^[[:space:]]*model_reasoning_effort[[:space:]]*=/ { print "model_reasoning_effort = \"high\""; r_effort=1; next }
         section=="" && /^[[:space:]]*approval_policy[[:space:]]*=/ { print "approval_policy = \"on-request\""; r_approval=1; next }
         section=="" && /^[[:space:]]*sandbox_mode[[:space:]]*=/ { print "sandbox_mode = \"workspace-write\""; r_sandbox=1; next }
         section=="agents" && /^[[:space:]]*enabled[[:space:]]*=/ { print "enabled = true"; a_enabled=1; next }
         section=="agents" && /^[[:space:]]*max_threads[[:space:]]*=/ { next }
         section=="agents" && /^[[:space:]]*max_concurrent_threads_per_session[[:space:]]*=/ { print "max_concurrent_threads_per_session = " limit; a_limit=1; next }
-        section=="agents" && /^[[:space:]]*default_subagent_model[[:space:]]*=/ { print "default_subagent_model = \"gpt-6-luna\""; a_model=1; next }
-        section=="agents" && /^[[:space:]]*default_subagent_reasoning_effort[[:space:]]*=/ { print "default_subagent_reasoning_effort = \"max\""; a_effort=1; next }
+        section=="agents" && /^[[:space:]]*default_subagent_model[[:space:]]*=/ { print "default_subagent_model = \"gpt-6.2-sol\""; a_model=1; next }
+        section=="agents" && /^[[:space:]]*default_subagent_reasoning_effort[[:space:]]*=/ { print "default_subagent_reasoning_effort = \"high\""; a_effort=1; next }
         { print }
         END {
             emit_root()

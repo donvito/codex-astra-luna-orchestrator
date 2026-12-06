@@ -1,8 +1,6 @@
 # Codex Orchestrator: GPT-6 role routing
 
-A global-or-project Codex setup: **6.1 Sol High coordinates and reviews; Luna Max
-implements and researches**. Lighter roles use less reasoning; architecture and
-exceptional escalation have their own explicitly configured roles.
+A quality-first global-or-project Codex setup: **Sol 6.2 coordinates, implements, designs and reviews; Terra 6.1 explores, researches, tests and inspects rendered UI.** Luna is reserved for mechanical work, Astra for exceptional consultation. Verify availability and supported efforts in the actual Codex account.
 
 Adapted from [donvito/codex-astra-luna-orchestrator](https://github.com/donvito/codex-astra-luna-orchestrator).
 Original workflow, installer and token-utility attribution is retained under
@@ -12,15 +10,19 @@ the [Apache License 2.0](LICENSE).
 
 | Role | Model | Effort | Sandbox |
 |---|---|---|---|
-| root / orchestrator | `gpt-6.1-sol` | `high` | workspace-write |
-| explorer | `gpt-6-luna` | `medium` | read-only |
-| researcher | `gpt-6-luna` | `max` | read-only |
-| implementer | `gpt-6-luna` | `max` | workspace-write |
-| worker (compatibility alias) | `gpt-6-luna` | `max` | workspace-write |
-| tester | `gpt-6-luna` | `high` | workspace-write |
-| debugger | `gpt-6.1-sol` | `high` | workspace-write |
-| reviewer | `gpt-6.1-sol` | `high` | read-only |
-| architect | `gpt-6.1-sol` | `xhigh` | read-only |
+| root / orchestrator | `gpt-6.2-sol` | `high` | workspace-write |
+| explorer | `gpt-6.1-terra` | `medium` | read-only |
+| researcher | `gpt-6.1-terra` | `high` | read-only |
+| implementer | `gpt-6.2-sol` | `high` | workspace-write |
+| worker (compatibility alias) | `gpt-6.2-sol` | `high` | workspace-write |
+| tester | `gpt-6.1-terra` | `high` | workspace-write |
+| debugger | `gpt-6.2-sol` | `high` | workspace-write |
+| reviewer | `gpt-6.2-sol` | `high` | read-only |
+| architect | `gpt-6.2-sol` | `xhigh` | read-only |
+| frontend-designer | `gpt-6.2-sol` | `xhigh` | workspace-write |
+| visual-qa | `gpt-6.1-terra` | `high` | read-only |
+| security-reviewer | `gpt-6.2-sol` | `xhigh` | read-only |
+| utility-worker | `gpt-6-luna` | `medium` | workspace-write |
 | escalation (exceptional consultation) | `gpt-6-astra` | `high` | read-only |
 
 Every named role explicitly pins its model, effort and sandbox. `worker` retains
@@ -31,17 +33,17 @@ Changing root/default-child settings alone does not update named-role overrides.
 ## Routing and consumption
 
 Small localized work stays root-only. Delegate only bounded tasks with useful
-independent work or validation. Prefer Luna Max for normal implementation.
+independent work or validation. Prefer Sol High for normal implementation.
 After an actionable test/review failure, allow **one corrective retry** (two
 total implementation attempts per bounded item); do not repeat without new
 evidence. Then route causal investigation to `debugger` or structural decisions
-to `architect`. High-risk work can use the appropriate 6.1 Sol role immediately.
+to `architect`. High-risk work can use the appropriate 6.2 Sol role immediately.
 
-The 6.1 Sol reviewer uses a **separate context** from the implementer and reports
+The 6.2 Sol reviewer uses a **separate context** from the implementer and reports
 findings instead of editing. A different model/context is not a correctness
 guarantee: the root verifies evidence and tests on the integrated result.
 
-Astra is not part of the normal pipeline. After relevant 6.1 Sol analysis remains
+Astra is not part of the normal pipeline. After relevant 6.2 Sol analysis remains
 blocked, or an explicit user request, the root may request **at most one
 justified Astra consultation per bounded item**, with evidence and a precise
 decision question. Authentication, model availability, permissions and quota
@@ -64,13 +66,13 @@ model behavior, throughput, quality, or spend. No paid Fast tier is enabled.
 All profiles use the matrix above. `pro` and `plus` are compatibility aliases,
 not subscription checks. Alias pairs are byte-identical; two-child variants
 change only the concurrency limit. The root is excluded from that ceiling.
-Use 2-4 Luna agents only for independent tasks; never overlap writers on the
+Use 2-4 named agents only for independent tasks; never overlap writers on the
 same files or spawn all roles just because they exist.
 
 ## Requirements
 
 Use an updated Codex client/account exposing these models, reasoning efforts
-and custom subagents. Consult the official [model announcement](https://openai.com/index/introducing-gpt-6.1-sol-and-luna/),
+and custom subagents. Consult the official [model announcement](https://openai.com/index/introducing-gpt-6.2-sol-and-luna/),
 [configuration reference](https://developers.openai.com/codex/config-reference/)
 and [subagents documentation](https://developers.openai.com/codex/subagents/).
 Availability depends on version, account and rollout. The installer does not
@@ -113,7 +115,7 @@ Global installation updates:
 
 ```text
 ~/.codex/config.toml
-~/.codex/agents/*.toml                (nine named roles)
+~/.codex/agents/*.toml                (thirteen named roles)
 ~/.codex/AGENTS.md
 ~/.agents/skills/sol-orchestrator/SKILL.md
 ```
@@ -128,7 +130,7 @@ Project installation writes `.codex/`, `.agents/` and `AGENTS.md` in the target.
 Existing component updates default to **no**. Directory merging preserves
 unrelated files, but an approved project `config.toml` replacement replaces that
 whole file: it is **not a semantic TOML merge**. Decline that component and
-manually merge the root config and all nine role files when retaining custom
+manually merge the root config and all thirteen role files when retaining custom
 project configuration.
 
 ### Safe instruction migration
@@ -156,7 +158,7 @@ about a global override file.
 The default four-child root profile:
 
 ```toml
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 
 approval_policy = "on-request"
@@ -165,8 +167,8 @@ sandbox_mode = "workspace-write"
 [agents]
 enabled = true
 max_concurrent_threads_per_session = 4
-default_subagent_model = "gpt-6-luna"
-default_subagent_reasoning_effort = "max"
+default_subagent_model = "gpt-6.2-sol"
+default_subagent_reasoning_effort = "high"
 ```
 
 Named files under `.codex/agents/` provide the role-specific overrides. Use
@@ -183,7 +185,7 @@ session, then invoke:
 $sol-orchestrator
 
 Map the relevant execution path. Use the configured explorer and implementer,
-validate with tester and request a separate 6.1 Sol reviewer for material changes.
+validate with tester and request a separate 6.2 Sol reviewer for material changes.
 Preserve public contracts and file ownership. Do not commit or push.
 ```
 
@@ -209,14 +211,14 @@ python scripts/token_usage.py --latest
 ```
 
 Compare representative tasks, actual token usage, elapsed time and verified
-outcomes. Luna Max's tariff does not make total task cost or latency fixed.
+outcomes. Any model's tariff does not make total task cost or latency fixed.
 
 
 ## Automatic model watch
 
 The repository now keeps a machine-readable model registry in `model-watch/models.json`.
 The daily `Model watch` workflow checks the official OpenAI API changelog and model catalog,
-detects new GPT Sol/Luna/Astra model IDs, validates the configured reasoning effort for every
+detects new GPT Sol/Terra/Luna/Astra model IDs, validates the configured reasoning effort for every
 role, and refreshes `model-watch/report.md`. When discovery changes that report, the workflow
 opens a review PR; it never changes the active routing matrix or merges automatically.
 
@@ -248,3 +250,7 @@ the available shells; local cases skip when their executable is absent.
 These tests do not make authenticated Codex calls or prove that an LLM follows
 routing instructions. Verify live model availability and behavior in your own
 session. No local benchmark or cost guarantee is claimed.
+
+## Frontend quality gate
+
+Use `frontend-designer` for visual creation/redesign (Sol xhigh), followed by independent `visual-qa` (Terra high) on actual desktop/tablet/mobile renders and separate technical review. Missing browser access is a reported blocker, not a passing visual check. Use `security-reviewer` for high-risk trust-boundary changes. Use `utility-worker` only for mechanical work. A 5x subscription does not guarantee every model or unlimited agents. The existing Astra identifier is retained until a replacement is verified in the client.

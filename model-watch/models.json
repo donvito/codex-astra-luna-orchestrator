@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-09-30",
+  "updated_at": "2026-12-06",
   "sources": [
     "https://developers.openai.com/api/docs/changelog",
     "https://developers.openai.com/api/docs/models"
@@ -51,48 +51,80 @@
         "max"
       ],
       "status": "active"
+    },
+    "gpt-6.2-sol": {
+      "tier": "sol",
+      "efforts": [
+        "high",
+        "xhigh"
+      ],
+      "status": "configured-unverified"
+    },
+    "gpt-6.1-terra": {
+      "tier": "terra",
+      "efforts": [
+        "medium",
+        "high"
+      ],
+      "status": "configured-unverified"
     }
   },
   "routing": {
     "root": [
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
       "high"
     ],
     "explorer": [
-      "gpt-6-luna",
+      "gpt-6.1-terra",
       "medium"
     ],
     "researcher": [
-      "gpt-6-luna",
-      "max"
+      "gpt-6.1-terra",
+      "high"
     ],
     "implementer": [
-      "gpt-6-luna",
-      "max"
+      "gpt-6.2-sol",
+      "high"
     ],
     "worker": [
-      "gpt-6-luna",
-      "max"
+      "gpt-6.2-sol",
+      "high"
     ],
     "tester": [
-      "gpt-6-luna",
+      "gpt-6.1-terra",
       "high"
     ],
     "debugger": [
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
       "high"
     ],
     "reviewer": [
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
       "high"
     ],
     "architect": [
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
       "xhigh"
     ],
     "escalation": [
       "gpt-6-astra",
       "high"
+    ],
+    "frontend-designer": [
+      "gpt-6.2-sol",
+      "xhigh"
+    ],
+    "visual-qa": [
+      "gpt-6.1-terra",
+      "high"
+    ],
+    "security-reviewer": [
+      "gpt-6.2-sol",
+      "xhigh"
+    ],
+    "utility-worker": [
+      "gpt-6-luna",
+      "medium"
     ]
   }
 }

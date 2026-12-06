@@ -1,8 +1,8 @@
 name = "worker"
-description = "Compatibility alias for implementer: bounded coding with GPT-6 Luna Max. Use implementer for new delegations."
+description = "Compatibility alias for implementer: bounded coding with GPT-6.2 Sol High. Use implementer for new delegations."
 
-model = "gpt-6-luna"
-model_reasoning_effort = "max"
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
 sandbox_mode = "workspace-write"
 
 developer_instructions = """

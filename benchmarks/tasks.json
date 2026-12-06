@@ -25,6 +25,21 @@
       "id": "architecture",
       "role": "architect",
       "prompt": "Evaluate a high-impact contract change and return incremental options and rollback criteria."
+    },
+    {
+      "id": "frontend",
+      "role": "frontend-designer",
+      "prompt": "Implement a responsive UI consistent with existing design tokens; verify rendered states."
+    },
+    {
+      "id": "visual",
+      "role": "visual-qa",
+      "prompt": "Inspect rendered UI across viewport sizes and return evidence-backed findings."
+    },
+    {
+      "id": "security",
+      "role": "security-reviewer",
+      "prompt": "Review a bounded authorization diff for evidence-backed vulnerabilities."
     }
   ],
   "metrics": [

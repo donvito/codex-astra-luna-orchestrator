@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 REG=ROOT/"model-watch/models.json"
-PAT=re.compile(r"gpt-\d+(?:\.\d+)?-(?:sol|luna|astra)\b",re.I)
+PAT=re.compile(r"gpt-\d+(?:\.\d+)?-(?:sol|luna|terra|astra)\b",re.I)
 
 def fetch(url):
  req=urllib.request.Request(url,headers={"User-Agent":"codex-orchestrator-model-watch/1"})
