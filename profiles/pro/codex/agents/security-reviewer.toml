@@ -1,0 +1,14 @@
+name = "security-reviewer"
+description = "Independently review high-risk trust boundaries."
+
+model = "gpt-6.2-sol"
+model_reasoning_effort = "xhigh"
+sandbox_mode = "read-only"
+
+developer_instructions = """
+Do not spawn subagents. Report decisions and blockers to the parent orchestrator.
+Review the stable diff for authentication, authorization, tenant isolation, secrets, injection, input validation, sensitive logging, payments and data integrity as applicable. Do not edit files or access unrelated secrets. Report severity, evidence, exact path, impact and remediation; state unresolved uncertainty.
+"""
+
+[agents]
+enabled = false

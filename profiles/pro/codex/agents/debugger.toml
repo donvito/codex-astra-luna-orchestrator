@@ -1,7 +1,7 @@
 name = "debugger"
-description = "Root-cause specialist for cross-component bugs, concurrency, state, performance, or a bounded Luna correction that remains blocked."
+description = "Root-cause specialist for cross-component bugs, concurrency, state, performance, or a bounded implementation correction that remains blocked."
 
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "workspace-write"
 

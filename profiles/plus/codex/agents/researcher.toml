@@ -1,8 +1,8 @@
 name = "researcher"
 description = "Read-only technical research subagent. Use for version-specific APIs, framework behavior, external documentation, or dependency facts that should be verified."
 
-model = "gpt-6-luna"
-model_reasoning_effort = "max"
+model = "gpt-6.1-terra"
+model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
 developer_instructions = """
