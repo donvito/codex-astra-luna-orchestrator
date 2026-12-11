@@ -153,6 +153,22 @@ files are replaced. Project settings can override global defaults, and
 `AGENTS.override.md` can override installed instructions; the installer warns
 about a global override file.
 
+## Claude Code profile
+
+`profiles/claude/` provides the same quality-first routing for Claude Code:
+12 subagents (Opus for implementation/review/design/security, Sonnet for
+exploration/research/testing/visual QA, Haiku for mechanical edits) plus the
+`sol-orchestrator`, `pass-ui-design` and `pass-ui-review` skills.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup-claude.ps1
+```
+
+The installer copies agents and skills into `~/.claude` and syncs the PASS
+skills into `~/.codex/skills`, backing up anything it replaces. Use
+`-TargetRoot <dir>` for an isolated test and `-SkipCodex` to leave Codex
+untouched. It never commits or pushes.
+
 ## Configuration
 
 The default four-child root profile:
