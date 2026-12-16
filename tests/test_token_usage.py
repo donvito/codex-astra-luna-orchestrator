@@ -3,9 +3,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from scripts.token_usage import thread_role
+from scripts.token_usage import build_comparison, collect_sessions, thread_role
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "token_usage.py"
 STRING_ROLES = ("review", "compact", "memory_consolidation")
@@ -98,6 +99,204 @@ class TokenUsageCliTests(unittest.TestCase):
             sum(thread["per_model"]["test-model"]["total_tokens"] for thread in report["threads"]),
             400,
         )
+
+    def write_rollout(self, directory, session_id, role, started, ended, usage):
+        thread_id = session_id if role == "root" else f"{session_id}-{role}"
+        source = "cli" if role == "root" else {
+            "subagent": {"thread_spawn": {"agent_role": role}}
+        }
+        model = "gpt-6.3-astra" if role == "root" else "gpt-6-luna"
+        records = [
+            {
+                "type": "session_meta",
+                "payload": {
+                    "id": thread_id,
+                    "session_id": session_id,
+                    "source": source,
+                    "timestamp": started,
+                    "cwd": "/benchmark",
+                },
+            },
+            {"type": "turn_context", "timestamp": started, "payload": {"model": model, "effort": "medium"}},
+        ]
+        if usage is not None:
+            records.append({"type": "token_usage_record", "timestamp": ended, "payload": {"usage": usage}})
+        path = Path(directory) / f"rollout-{thread_id}.jsonl"
+        path.write_text("\n".join(json.dumps(record) for record in records), encoding="utf-8")
+
+    def make_session(self, directory, session_id, start, duration_seconds, root_usage, agent_usage=None):
+        start_dt = datetime.fromisoformat(start.replace("Z", "+00:00"))
+        end_dt = start_dt + timedelta(seconds=duration_seconds)
+        end = end_dt.isoformat().replace("+00:00", "Z")
+        self.write_rollout(directory, session_id, "root", start, end, root_usage)
+        if agent_usage is not None:
+            agent_start = (start_dt + timedelta(seconds=10)).isoformat().replace("+00:00", "Z")
+            agent_end = (start_dt + timedelta(seconds=30)).isoformat().replace("+00:00", "Z")
+            self.write_rollout(directory, session_id, "worker", agent_start, agent_end, agent_usage)
+
+    def test_compare_aggregates_runs_and_keeps_unknown_outcomes_unknown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.make_session(
+                directory,
+                "balanced-one",
+                "2026-09-09T12:00:00Z",
+                60,
+                {"input_tokens": 100, "cached_input_tokens": 20, "output_tokens": 10, "reasoning_output_tokens": 4},
+                {"input_tokens": 50, "cached_input_tokens": 10, "output_tokens": 6, "reasoning_output_tokens": 2},
+            )
+            self.make_session(
+                directory,
+                "balanced-two",
+                "2026-09-09T13:00:00Z",
+                120,
+                {"input_tokens": 200, "cached_input_tokens": 50, "output_tokens": 20, "reasoning_output_tokens": 5},
+            )
+            self.make_session(
+                directory,
+                "deep-one",
+                "2026-09-09T14:00:00Z",
+                30,
+                {"input_tokens": 40, "cached_input_tokens": 5, "output_tokens": 4, "reasoning_output_tokens": 1},
+            )
+            manifest_path = Path(directory) / "benchmark.json"
+            manifest_path.write_text(json.dumps({"runs": [
+                {
+                    "profile": "balanced",
+                    "task": "invoice-export",
+                    "session_id": "balanced-one",
+                    "completed": True,
+                    "tests_passed": True,
+                    "escalated": False,
+                },
+                {
+                    "profile": "balanced",
+                    "task": "invoice-export",
+                    "session_id": "balanced-two",
+                    "completed": True,
+                    "tests_passed": None,
+                    "escalated": True,
+                },
+                {"profile": "deep|work\nprofile", "session_id": "deep-one"},
+            ]}), encoding="utf-8")
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--sessions-dir", directory, "--compare", str(manifest_path), "--format", "json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+
+            balanced = report["profiles"][0]
+            self.assertEqual(balanced["profile"], "balanced")
+            self.assertEqual(balanced["run_count"], 2)
+            self.assertEqual(balanced["usage"]["totals"], {
+                "uncached_input_tokens": 270,
+                "cached_input_tokens": 80,
+                "output_tokens": 36,
+                "reasoning_output_tokens": 11,
+            })
+            self.assertEqual(balanced["usage"]["averages_per_known_run"]["uncached_input_tokens"], 135)
+            self.assertEqual(balanced["wall_time_seconds"]["average"], 90)
+            self.assertEqual(balanced["agent_count"]["average"], 0.5)
+            self.assertEqual(balanced["outcomes"]["completion"]["rate"], 1.0)
+            self.assertEqual(balanced["outcomes"]["test_pass"]["unknown_runs"], 1)
+            self.assertEqual(balanced["outcomes"]["escalation"]["rate"], 0.5)
+
+            deep = report["profiles"][1]
+            self.assertIsNone(deep["outcomes"]["completion"]["rate"])
+            self.assertEqual(deep["outcomes"]["completion"]["unknown_runs"], 1)
+
+            markdown = subprocess.run(
+                [sys.executable, str(SCRIPT), "--sessions-dir", directory, "--compare", str(manifest_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(markdown.returncode, 0, markdown.stderr)
+            self.assertIn("135 / 270", markdown.stdout)
+            self.assertIn("1/1 (100%; 1 unknown)", markdown.stdout)
+            self.assertIn("balanced-one", markdown.stdout)
+            self.assertIn("deep\\|work<br>profile", markdown.stdout)
+
+    def test_compare_marks_missing_agent_usage_as_partial(self):
+        with tempfile.TemporaryDirectory() as directory:
+            start = "2026-09-09T15:00:00Z"
+            start_dt = datetime.fromisoformat(start.replace("Z", "+00:00"))
+            root_end = (start_dt + timedelta(seconds=60)).isoformat().replace("+00:00", "Z")
+            agent_start = (start_dt + timedelta(seconds=10)).isoformat().replace("+00:00", "Z")
+            self.write_rollout(
+                directory,
+                "partial-one",
+                "root",
+                start,
+                root_end,
+                {"input_tokens": 100, "cached_input_tokens": 20, "output_tokens": 10, "reasoning_output_tokens": 4},
+            )
+            self.write_rollout(directory, "partial-one", "worker", agent_start, root_end, None)
+            manifest_path = Path(directory) / "benchmark.json"
+            manifest_path.write_text(json.dumps({"runs": [
+                {"profile": "partial", "session_id": "partial-one"}
+            ]}), encoding="utf-8")
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--sessions-dir", directory, "--compare", str(manifest_path), "--format", "json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            profile = json.loads(result.stdout)["profiles"][0]
+            run = profile["runs"][0]
+            self.assertEqual(run["usage_status"], "partial")
+            self.assertEqual(run["usage_missing_threads"][0]["role"], "worker")
+            self.assertEqual(profile["usage"]["known_runs"], 0)
+            self.assertEqual(profile["usage"]["partial_runs"], 1)
+            self.assertIsNone(profile["usage"]["averages_per_known_run"]["uncached_input_tokens"])
+
+    def test_compare_rejects_duplicate_sessions_and_missing_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            start = "2026-09-09T12:00:00Z"
+            self.make_session(directory, "session-1", start, 30, {"input_tokens": 5})
+            self.write_rollout(directory, "orphan", "worker", start, start, {"input_tokens": 2})
+            sessions = collect_sessions(Path(directory), None)
+            run = dict(profile="balanced", session_id="session", task=None,
+                       completed=None, tests_passed=None, escalated=None)
+            with self.assertRaisesRegex(ValueError, "more than once"):
+                build_comparison([run, dict(run, session_id="session-1")], sessions, False)
+            with self.assertRaisesRegex(ValueError, "root rollout"):
+                build_comparison([dict(run, session_id="orphan")], sessions, False)
+
+    def test_empty_usage_and_guardian_accounting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            start = "2026-09-09T12:00:00Z"
+            self.make_session(directory, "sample", start, 30, {})
+            self.write_rollout(directory, "sample", "guardian", start, start, {"input_tokens": 5})
+            sessions = collect_sessions(Path(directory), None)
+            run = dict(profile="balanced", session_id="sample", task=None,
+                       completed=None, tests_passed=None, escalated=None)
+            summary = build_comparison([run], sessions, False)["profiles"][0]
+            self.assertEqual(summary["usage"]["unknown_runs"], 1)
+            included = build_comparison([run], sessions, True)["profiles"][0]["runs"][0]
+            self.assertEqual(included["agent_count"], 0)
+            self.assertEqual(included["usage_status"], "partial")
+            self.assertEqual(included["uncached_input_tokens"], 5)
+
+    def test_compare_rejects_non_boolean_outcome_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest_path = Path(directory) / "benchmark.json"
+            manifest_path.write_text(json.dumps({"runs": [
+                {"profile": "economy", "session_id": "abc", "completed": "yes"}
+            ]}), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--sessions-dir", directory, "--compare", str(manifest_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("completed' must be true, false, or null", result.stderr)
 
 
 if __name__ == "__main__":

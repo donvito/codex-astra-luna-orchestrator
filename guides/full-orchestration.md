@@ -1,54 +1,28 @@
-# Pro Profile: Astra + Luna Orchestration
+# Balanced and Pro
 
-Choose this preset when you want Astra to plan, orchestrate, and review while
-Luna handles the execution roles. Select Pro in `setup.sh` or `setup.ps1`.
-Setup copies `profiles/pro/codex/` to `.codex/` and
-`profiles/pro/agents/` to `.agents/` in the target repository without
-rewriting configuration. For manual installation, copy those same folders
-and the repository's `AGENTS.md` to the target.
+Choose **Balanced** (8) for a GPT-6.3 Astra lead at medium effort and reviewer
+at high effort. Explorer, researcher, worker and tester use GPT-6 Luna at
+high effort. Up to four subagents can run concurrently.
 
-The topology is:
+Choose **Pro** (1) to retain the earlier GPT-6 Astra lead at medium effort,
+Luna at max and Astra reviewer at low. Choice 3 caps the same combination at two.
 
-```text
-Astra root (medium)
-├── Luna explorer (max)
-├── Luna worker (max)
-├── Luna tester (max)
-├── Luna researcher (max)
-└── Astra reviewer (low)
-```
+## Install and customize
 
-Put the root settings in the project-scoped `.codex/config.toml`, or merge
-them into `~/.codex/config.toml` for a personal/global setup:
+Use [setup](../README.md#quick-start) for your account. For one project, run
+`./setup.sh --project` or copy the chosen profile's `codex/`
+and `agents/` to the target's `.codex/` and `.agents/`. Append the source
+`AGENTS.md` instructions if missing. Restart Codex in the target.
 
-```toml
-model = "gpt-6-astra"
-model_reasoning_effort = "medium"
+The [Balanced configuration](../profiles/balanced/codex/config.toml) sets
+the root and generic agent defaults. The [role files](../profiles/balanced/codex/agents/)
+pin named agents. To change one role, edit its file and keep the installed
+skill's model guidance in sync. Only the parent sets session permissions.
 
-[agents]
-enabled = true
-max_concurrent_threads_per_session = 4
-default_subagent_model = "gpt-6-luna"
-default_subagent_reasoning_effort = "max"
-```
+## Check a run
 
-For the named roles, use these model settings in the corresponding files under
-`.codex/agents/`:
-
-```toml
-# explorer.toml, worker.toml, tester.toml, researcher.toml
-model = "gpt-6-luna"
-model_reasoning_effort = "max"
-```
-
-```toml
-# reviewer.toml
-model = "gpt-6-astra"
-model_reasoning_effort = "low"
-```
-
-The role files override the inherited `[agents]` defaults. Keep those explicit
-overrides when you want the topology above to remain stable. Remove them when
-you want all named roles to follow the defaults in `config.toml`.
-
-For the Luna-root configuration, use the [Plus profile](plus-plan.md).
+Try a task with two independent questions, such as mapping the existing
+export API and checking how the UI stores active filters. Ask for parallel
+explorers and a combined report with file references. Use `/subagents` in the
+CLI to inspect their work. For changes, check the integrated diff and original
+acceptance tests. See [measurement](token-usage.md) for comparing runs.

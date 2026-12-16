@@ -1,187 +1,227 @@
-# Codex Sol/Astra Orchestrator + Luna Subagents
+# Astra Orchestrator v2 for Codex
 
-Install a Codex profile with GPT-6 Astra, GPT-6.1 Sol, or GPT-6 Luna as the orchestrator,
-GPT-6 Luna execution subagents, and an independent reviewer.
+Install a skill that helps Codex decide when to work locally, when to
+delegate and how to verify the result. **Balanced** uses GPT-6.3 Astra at
+medium reasoning to plan and integrate changes. GPT-6 Luna handles focused
+work at high reasoning. A separate Astra 6.3 reviewer checks high-impact changes.
 
-The Sol profiles use `gpt-6.1-sol` for both the orchestrator and reviewer.
+## Quick start
 
-## Orchestration topology
-
-The diagram shows the Astra (Pro) and Sol orchestrators. Plus uses a Luna
-root, as shown in the profile table below. Execution roles use GPT-6 Luna;
-the reviewer uses Astra for Pro/Plus and Sol for Sol profiles.
-
-```text
-           GPT-6 Astra / GPT-6.1 Sol
-             root / orchestrator
-                      |
-      +---------------+---------------+
-      |               |               |
-   explorer          worker         researcher
-  GPT-6 Luna       GPT-6 Luna       GPT-6 Luna
-      |               |
-      +-------+-------+
-              |
-           tester
-         GPT-6 Luna
-              |
-          reviewer
-      GPT-6 Astra / GPT-6.1 Sol
-              |
-              v
-           root agent
-      integrate + verify
-```
-
-## Setup
-
-1. Clone this repository and enter it:
-
-   ```sh
-   git clone https://github.com/donvito/codex-astra-luna-orchestrator.git
-   cd codex-astra-luna-orchestrator
-   ```
-
-2. Run the installer for your platform:
-
-   macOS/Linux:
-
-   ```sh
-   ./setup.sh
-   ```
-
-   Windows PowerShell:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\setup.ps1
-   ```
-
-   PowerShell 7:
-
-   ```powershell
-   pwsh -File .\setup.ps1
-   ```
-
-3. When prompted, enter an **existing target repository other than this one**,
-   choose a profile by number or name (Enter selects Pro), and confirm which
-   components to install. For example:
-
-   ```text
-   Target repository path: ../my-project
-   Select Profile [1-6] (default 1): 5
-   ```
-
-The installer copies the selected configuration to `.codex/`, its skill to
-`.agents/`, and project instructions to `AGENTS.md`. Existing component files
-are updated only after confirmation; existing `AGENTS.md` content is preserved.
-Codex loads project-scoped configuration only for trusted projects.
-
-### Installed target project
-
-If you install all three components into `../my-project`, the installer adds
-these paths alongside the project's existing files:
-
-```text
-my-project/
-├── .codex/
-│   ├── config.toml
-│   └── agents/
-│       ├── explorer.toml
-│       ├── researcher.toml
-│       ├── reviewer.toml
-│       ├── tester.toml
-│       └── worker.toml
-├── .agents/
-│   └── skills/
-│       └── astra-orchestrator/
-│           └── SKILL.md
-└── AGENTS.md
-```
-
-`profiles/<profile>/codex/` becomes `.codex/`, and
-`profiles/<profile>/agents/` becomes `.agents/`. The root `AGENTS.md` is
-copied to the target, or its instructions are appended if that file exists.
-
-## How to use the skill
-
-From the target repository, launch Codex CLI. For the example above:
+Clone the installer and enter its directory.
 
 ```sh
-cd ../my-project
-codex
+git clone https://github.com/donvito/codex-astra-luna-orchestrator.git
+cd codex-astra-luna-orchestrator
 ```
 
-For complex work, Codex may select the skill automatically, or you can invoke
-it explicitly:
+Run setup from the repository directory. Both entry points use **Python
+3.11 or newer** and its standard library to read and validate TOML.
+
+| Action | macOS and Linux | Windows PowerShell |
+|---|---|---|
+| Install globally for your account | `./setup.sh` | `.\setup.ps1` |
+| Install globally, explicitly | `./setup.sh --global` | `.\setup.ps1 --global` |
+| Install in a project | `./setup.sh --project` | `.\setup.ps1 --project` |
+| Show global status | `./setup.sh --status` | `.\setup.ps1 --status` |
+| Update the global install | `./setup.sh --update` | `.\setup.ps1 --update` |
+| Uninstall globally | `./setup.sh --uninstall` | `.\setup.ps1 --uninstall` |
+
+**Global is the default for every command.** You do not need administrator
+access. For a single repository, include `--project` each time. Supply the
+path immediately after the flag or leave it out to be prompted.
+
+```sh
+./setup.sh --project ../my-app
+./setup.sh --project ../my-app --status
+./setup.sh --project ../my-app --update
+./setup.sh --project ../my-app --uninstall
+```
+
+1. Press Enter for Balanced, enter a profile name or number, or enter `?` for a guided choice.
+2. Review the target paths and confirm the components. Existing configuration
+   and skill files require an extra confirmation before changes.
+3. Start a new Codex session. For project settings, use a repository you
+   trust and have reviewed.
+
+Invoke the skill in the Codex prompt.
 
 ```text
 $astra-orchestrator
-Implement the invoice export endpoint. Use the explorer to map the path,
-a worker to implement it, and the tester and reviewer to verify it.
+Add CSV export to the invoices page. Preserve the active filters and cover
+empty results, quoting and permission checks with tests.
 ```
 
-The skill keeps the `astra-orchestrator` name in every profile so the shared
-`AGENTS.md` works; the Sol profiles use Sol according to their configuration.
+Codex can also select the skill for complex work through the installed
+`AGENTS.md`. Ask for solo work or explicit delegation to override the default routing.
 
-## Profiles
+## Updates and removal
 
-| Choice | Profile | Root | Execution roles | Reviewer | Concurrent subagents |
-|---|---|---|---|---|---:|
-| 1 (default) | `pro` | Astra medium | Luna max | Astra low | 4 |
-| 2 | `plus` | Luna max | Luna medium | Astra low | 4 |
-| 3 | `pro-max-2-subagents` | Astra medium | Luna max | Astra low | 2 |
-| 4 | `plus-max-2-subagents` | Luna max | Luna medium | Astra low | 2 |
-| 5 | `GPT6-SolMax-LunaMax` | Sol max | Luna max | Sol max | 4 |
-| 6 | `GPT6-SolMedium-LunaMax` | Sol medium | Luna max | Sol medium | 4 |
+`--update` uses the files in this checkout and keeps the installed profile
+and components. Refresh the checkout first to pick up upstream changes.
+Use `--profile` with a name or number to change profiles. For example,
+`./setup.sh --update --profile economy` switches the global install to Economy.
 
-All models above are GPT-6. Execution roles are explorer, worker, tester,
-and researcher; named roles pin their models and reasoning levels independently
-of the default subagent settings. Each ready-to-copy profile lives under
-`profiles/<profile>/`.
+`--status` lists the profile, backup location and each managed file's state.
+A modified file may contain unrelated edits that setup can preserve. An update
+can recreate missing managed files. `--uninstall` restores prior settings and
+files, removes installer-created files and leaves unrelated files alone.
+Restart Codex after changes.
 
-For manual project setup, copy the selected profile's `codex/` and `agents/`
-to the target repository as `.codex/` and `.agents/`, and add this repository's
-`AGENTS.md`. For personal/global setup, copy its `codex/agents/` into
-`~/.codex/agents/`, its `agents/skills/astra-orchestrator/` into
-`~/.agents/skills/`, and **merge**, rather than replace, its `codex/config.toml`
-settings into `~/.codex/config.toml`. Do not overwrite other existing Codex
-settings.
+For automation, `--yes` accepts changes including existing file replacements.
+With a fresh install it selects all components and defaults to Balanced.
+Use `--help` for the full CLI. PowerShell users can also invoke
+`pwsh -NoProfile -File .\setup.ps1 --status`.
 
-## Key directory structure
+## Pick a profile
+
+| Workflow | Suggested profile |
+|---|---|
+| Routine edits with a two-agent cap | Economy |
+| Everyday features and debugging | Balanced |
+| Difficult cross-component work | Performance |
+| Demanding investigations with several independent workstreams | Deep Work |
+| A Sol 6.2 lead with an Astra 6.3 reviewer | Sol |
+
+<!-- profiles:start -->
+| Choice | Profile | Root | Luna 6 execution | Reviewer | Max subagents |
+|---:|---|---|---|---|---:|
+| 1 | `pro` | gpt-6-astra medium | max | gpt-6-astra low | 4 |
+| 2 | `plus` | gpt-6-luna max | medium | gpt-6-astra low | 4 |
+| 3 | `pro-max-2-subagents` | gpt-6-astra medium | max | gpt-6-astra low | 2 |
+| 4 | `plus-max-2-subagents` | gpt-6-luna max | medium | gpt-6-astra low | 2 |
+| 5 | `GPT6-SolMax-LunaMax` | gpt-6.1-sol max | max | gpt-6.1-sol max | 4 |
+| 6 | `GPT6-SolMedium-LunaMax` | gpt-6.1-sol medium | max | gpt-6.1-sol medium | 4 |
+| 7 | `economy` | gpt-6-luna high | medium | gpt-6.3-astra medium | 2 |
+| 8 | `balanced` **(default)** | gpt-6.3-astra medium | high | gpt-6.3-astra high | 4 |
+| 9 | `performance` | gpt-6.3-astra high | max | gpt-6.3-astra high | 4 |
+| 10 | `deep-work` | gpt-6.3-astra max | max | gpt-6.3-astra max | 6 |
+| 11 | `sol` | gpt-6.2-sol medium | high | gpt-6.3-astra high | 4 |
+<!-- profiles:end -->
+
+Choices 1–6 retain their previous names, models, reasoning levels and caps.
+**Enter now selects 8 instead of 1.** Scripts that need Pro should pass `1`
+or `pro`. Names are case-insensitive. The cap excludes the root. A client or
+session limit may reduce available concurrency.
+
+### Model check
+
+When Codex CLI is available, setup checks the selected
+models and reasoning levels, including escalation settings, using `codex debug models`. This can refresh
+the catalog. It does not start a model run or guarantee account access.
+Warnings leave the selection intact and allow offline installation.
+Set `ASTRA_SKIP_MODEL_CHECK=1` to skip the check.
+
+Run the same check separately from this repository in the intended Codex
+environment. Exit codes are 0 for listed settings, 1 for catalog mismatches
+and 2 for an unavailable check or invalid arguments.
+
+```sh
+python3 scripts/check_models.py --profile balanced
+```
+
+## How work is routed
+
+- Quick questions, tightly coupled edits and simple fixes stay with the root when practical.
+- For a bounded feature, a worker can implement the change and a tester can
+  independently verify it. Explorers map separate paths in parallel. A researcher
+  checks version-specific facts. One writer owns a given file at a time.
+- High-impact changes get an independent review. The root resolves findings,
+  integrates the work and verifies the original request.
+- For a reasoning blocker, narrow the failing case, retry once at Luna Max
+  if needed, then seek a diagnosis from the profile's review model. Skip
+  levels already attempted. Fix missing inputs and environment issues directly.
+
+These are skill instructions. Codex determines the actual tool calls.
+The named roles pin models and effort. A higher-effort retry uses a fresh
+generic agent when the client supports it. See the
+[generated Balanced skill](profiles/balanced/agents/skills/astra-orchestrator/SKILL.md).
+
+**Permissions are inherited.** Global setup leaves your approval and
+sandbox settings alone. Project setup supplies `workspace-write` and
+`on-request` only for missing settings. Explorer, researcher and reviewer instructions
+prohibit edits. For enforced read-only operation, start the parent in
+read-only mode. See [Codex subagent permissions and settings](https://learn.chatgpt.com/docs/agent-configuration/subagents).
+
+## Files and backups
+
+| Component | Global | Project |
+|---|---|---|
+| Model settings | `~/.codex/config.toml` | `.codex/config.toml` |
+| Five named roles | `~/.codex/agents/` | `.codex/agents/` |
+| Skill | `~/.agents/skills/astra-orchestrator/SKILL.md` | `.agents/skills/astra-orchestrator/SKILL.md` |
+| Instructions | `~/.codex/AGENTS.md` | `AGENTS.md` |
+
+When set, `CODEX_HOME` replaces `~/.codex` for global settings, roles,
+instructions and all backups. The global skill stays under `~/.agents`.
+Keep the same home and project path for future updates and removal. A
+project installation can coexist with a global one. Both copies may appear
+in the skill selector.
+
+Setup merges model and agent settings, backs up matching role and skill files
+before replacement, and appends missing instructions once. It rejects unsafe
+links and unsupported TOML layouts before changing managed files. Use ordinary
+top-level settings and an explicit `[agents]` table for managed keys.
+
+Each installation has a separate backup record under
+`~/.codex/astra-orchestrator/`, keyed by scope and project location. Records
+contain original and installed file contents, including any private settings.
+Keep them private. The installer removes its record after successful removal.
+A failed write triggers rollback. If a process is interrupted and leaves a
+`.pending` recovery file, inspect that backup before retrying.
+
+If you edit a managed role, skill, instruction block or model setting,
+setup stops on a conflict. Save your edits separately and restore the
+installed content before retrying. Changes outside managed settings and
+instruction text are preserved.
+
+Earlier manual installations have no backup record. Setup leaves them alone
+on `--uninstall`. Installing over an old copy backs up its current contents,
+so uninstalling later restores that copy. For a manual project setup, copy
+the selected profile's `codex/` and `agents/` directories to `.codex/` and
+`.agents/` and merge the instructions into `AGENTS.md` yourself.
+
+## Measurement and development
+
+Use [the benchmark guide](guides/token-usage.md) to compare repeated runs
+for time, token usage, agent counts, task outcomes, tests and escalations.
+Profile names describe intended use. Measure your own workload before drawing
+conclusions about speed or cost.
+
+```sh
+python3 scripts/token_usage.py --list
+python3 scripts/token_usage.py --compare benchmark.json
+python3 scripts/token_usage.py --compare benchmark.json --format json
+```
+
+The comparison manifest links session IDs to profiles. Provide observed
+completion, test and escalation outcomes or leave them unknown. The script
+reads local session files and does not run tasks or make model calls.
+
+The [registry](profiles/registry.txt) defines menu order, models, efforts
+and caps. Edit it and the [shared templates](templates/) to change defaults.
+Keep numeric IDs stable. Each row has nine pipe-separated fields in this order.
 
 ```text
-.
-├── profiles/
-│   ├── pro/
-│   ├── plus/
-│   ├── pro-max-2-subagents/
-│   ├── plus-max-2-subagents/
-│   ├── GPT6-SolMax-LunaMax/
-│   └── GPT6-SolMedium-LunaMax/
-├── guides/
-├── scripts/
-│   └── token_usage.py
-├── tests/
-│   ├── test_profiles.py
-│   └── test_token_usage.py
-├── AGENTS.md
-├── setup.sh
-├── setup.ps1
-├── README.md
-└── LICENSE
+number|slug|root_model|root_effort|luna_effort|review_model|review_effort|concurrency|default
 ```
 
-Each profile contains `codex/config.toml`, `codex/agents/*.toml`, and
-`agents/skills/astra-orchestrator/SKILL.md`.
+Regenerate the ready-to-copy directories and this page's profile table, then
+run the checks with Python 3.11+.
+
+```sh
+python3 scripts/generate_profiles.py
+python3 scripts/generate_profiles.py --check
+python3 -m unittest discover -s tests -v
+```
+
+CI runs on Linux, macOS and Windows. The suite uses the native shell on
+Unix, PowerShell 7 when present, and Windows PowerShell on Windows.
 
 ## Guides
 
-- [Pro orchestration and manual configuration](guides/full-orchestration.md)
-- [Plus profile and global setup](guides/plus-plan.md)
+- [Balanced and Pro](guides/full-orchestration.md) and [Economy and Plus](guides/plus-plan.md)
 - [Fast iteration](guides/fast-iteration.md) and [routine coding](guides/routine-coding.md)
-- [Complex repository work](guides/complex-repo-work.md)
-- [Token usage and measurement](guides/token-usage.md)
-
-## License
+- [Complex changes and escalation](guides/complex-repo-work.md)
+- [Token usage and benchmarking](guides/token-usage.md)
 
 Licensed under the [Apache License 2.0](LICENSE).

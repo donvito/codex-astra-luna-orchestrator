@@ -1,28 +1,44 @@
 ---
 name: astra-orchestrator
-description: Orchestrate complex Codex coding work with GPT-6.1 Sol at medium reasoning as planner/integrator and reviewer and GPT-6 Luna at max reasoning for exploration, implementation, testing, and research. Use for multi-file features, debugging across components, repo-wide changes, parallelizable workstreams, or when the user asks to delegate. Do not use for trivial edits or simple questions.
+description: Coordinate complex coding work, cross-component debugging, independent review and explicit requests for delegation. Keep simple tasks local. Use the GPT6-SolMedium-LunaMax profile.
 ---
 
-# Orchestrator — GPT-6.1 Sol Medium + GPT-6 Luna Max
+# Astra Orchestrator
 
-The user's explicit instructions take precedence over this skill.
+Follow the user's instructions. The root owns architecture, assignment, integration and final verification.
+If you are a subagent, complete only your assignment and return evidence to the parent.
 
-## Topology
+## Installed profile
 
-- root: `gpt-6.1-sol` at `medium` reasoning
-- explorer, worker, tester, researcher: `gpt-6-luna` at `max` reasoning
-- reviewer: `gpt-6.1-sol` at `medium` reasoning, in an independent read-only context
+- Root uses `gpt-6.1-sol` at `medium`. Never switch the root model mid-session.
+- Explorer, worker, tester and researcher use `gpt-6-luna` at `max`.
+- Reviewer uses `gpt-6.1-sol` at `medium`.
+- Use up to 4 concurrent subagents, within the current session's limit. Spawn only useful roles.
+- Prefer named roles. Where only generic spawning is available, supply the model, effort and role instructions in a fresh context. Respect local overrides in the installed TOML files.
+- All roles inherit session permissions. Tell explorers, researchers and reviewers to avoid edits. Use a read-only parent session when enforcement is required.
 
-The role files in `.codex/agents/` pin these models and reasoning levels; generic subagents inherit the Luna defaults in `.codex/config.toml`. Do not change the root model from within a session.
+## Choose a workflow
 
-## Delegation
+- Handle questions, quick lookups, trivial changes and tightly coupled steps locally. File count alone never requires delegation.
+- For a simple fix, work locally or assign a worker with a clear reproduction and acceptance test.
+- For a bounded feature, assign a worker and have a tester independently verify the result when useful.
+- For complex changes, delegate independent investigations in parallel. Use an explorer per distinct code path and a researcher for version-sensitive facts. Reproduce bugs and choose one design before assigning edits.
+- For high-impact changes to architecture, permissions, public contracts or data, have a separate reviewer inspect the integrated diff and tests.
+- Honor explicit requests for delegation or solo work. If delegation is unavailable, disclose the limitation and continue locally where permitted.
 
-The root owns architecture, task breakdown, integration, and final verification. Keep genuinely small tasks root-only. For work spanning multiple files, independent workstreams, cross-component debugging, or useful independent review, delegate bounded tasks to specialized agents when available. If required delegation is unavailable, report that rather than claiming it happened.
+Give each agent an objective, scope, relevant context, constraints, expected evidence and acceptance criteria.
+Use actual agent tools. Give each file one writer at a time. Serialize dependent steps and run independent work concurrently.
+Ask for concise results with paths and commands. Retain task IDs and wait for all required results.
 
-For each delegated task, specify the objective, scope, context, constraints, deliverable, and acceptance criteria. When spawning, select the named role and its pinned model; do not silently replace a Luna worker with the root. Use explorer for mapping code, worker for implementation, tester for verification, researcher for version-specific facts, and reviewer for independent post-change review. Do not let multiple workers edit the same files without explicit ownership boundaries.
+## Escalation
 
-Run independent tasks in parallel and serialize dependent work. Prefer exploration, architecture decision, bounded implementation, targeted testing, independent review when useful, then integration and final verification. Do not spawn every role mechanically. Report agent failures and resolve material findings before finishing.
+1. Check a blocked agent's evidence. Address missing inputs, environment failures, scope conflicts and unclear requirements directly. Do not spend more reasoning on the same external blocker.
+2. For an unresolved reasoning problem, narrow the failing case. If Luna was below `max`, retry once with `gpt-6-luna` at `max`.
+3. If still blocked, ask `gpt-6.1-sol` at `high` once for an independent diagnosis. The root decides the fix. Skip any already attempted level.
+4. For an effort change use a fresh generic agent with explicit model and effort, since named roles pin their settings. Check availability first. If unsupported, report it and resolve locally where possible.
+5. Record the reason and outcome of each escalation. Stop repeating failed attempts and report remaining blockers.
 
-## Verification
+## Finish
 
-Inspect the final diff, verify requested behavior, run relevant tests, and state any validation that could not be performed. Never claim a subagent was used unless it was actually spawned.
+Resolve conflicting evidence and material review findings. Inspect the integrated diff and run or confirm the most relevant checks, including the original reproduction.
+Report what changed, validation results, any escalation count and residual risks. Never claim unobserved delegation, model use or test success.

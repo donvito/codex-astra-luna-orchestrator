@@ -1,0 +1,11 @@
+# Project defaults for deep-work. Subagents inherit session permissions.
+model = "gpt-6.3-astra"
+model_reasoning_effort = "max"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 6
+default_subagent_model = "gpt-6-luna"
+default_subagent_reasoning_effort = "max"

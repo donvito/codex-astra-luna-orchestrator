@@ -1,3 +1,4 @@
+# Project defaults for GPT6-SolMedium-LunaMax. Subagents inherit session permissions.
 model = "gpt-6.1-sol"
 model_reasoning_effort = "medium"
 approval_policy = "on-request"
