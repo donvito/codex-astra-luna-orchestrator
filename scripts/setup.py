@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from check_models import check_catalog
-from config_merge import merge_config, restore_config
+from config_merge import ROOT_EFFORT, merge_config, parse, restore_config
 from install_state import Receipt, decode, encode, read_file
 from profile_data import ROLES, ROOT, load_profiles
 
@@ -129,6 +129,8 @@ def show_status(receipt):
         current = read_file(path)
         label = "missing" if current is None else "OK" if current == decode(entry["installed"]) else "modified"
         print(f"  {label:8} {path}")
+        if name == "config" and label == "OK" and entry.get("local_effort"):
+            print(f"           Local override: {ROOT_EFFORT}")
 
 
 def select_components(receipt, args):
@@ -168,12 +170,25 @@ def before_install(name, current, entry, personal):
     raise ValueError("managed content changed. Save your edits separately and restore the installed content first.")
 
 
-def apply_profile(name, base, source, personal):
-    if name == "config":
-        return merge_config(base or b"", (source / "codex/config.toml").read_bytes(), global_install=personal)
-    if name == "skill":
-        return (source / "agents/skills/astra-orchestrator/SKILL.md").read_bytes()
-    return (source / "codex/agents" / f"{name}.toml").read_bytes()
+def plan_config(current, base, prior, source, personal, same_profile):
+    """Refresh a validated config, carrying local root effort across repeated updates."""
+    keep_effort = False
+    current_doc = parse(current) if prior and current is not None else None
+    if prior:
+        # A saved override also appears in the installed snapshot on later runs.
+        changed = (current_doc is not None and
+                   current_doc[ROOT_EFFORT] != parse(decode(prior["installed"]))[ROOT_EFFORT])
+        if changed or prior.get("local_effort"):
+            keep_effort = same_profile
+            if keep_effort:
+                print(f"Keeping local {ROOT_EFFORT}.")
+            else:
+                print(f"Switching profiles. Saving local {ROOT_EFFORT} for uninstall.")
+    new = merge_config(base or b"", (source / "codex/config.toml").read_bytes(),
+                       global_install=personal, keep_effort=keep_effort)
+    if keep_effort and current_doc is not None and parse(new) == current_doc:
+        new = current  # Avoid reformatting a file when only the backup needs updating.
+    return new, keep_effort
 
 
 def instruction_update(current, base, prior):
@@ -227,13 +242,21 @@ def run(args):
         path = receipt.paths[name]
         current = read_file(path)
         prior = records.get(name)
+        keep_effort = False
         try:
             base = before_install(name, current, prior, args.project is None)
             new = base
-            if profile and name == "instructions":
-                new, block = instruction_update(current, base, prior)
-            elif profile:
-                new = apply_profile(name, base, ROOT / "profiles" / profile.slug, args.project is None)
+            if profile:
+                source = ROOT / "profiles" / profile.slug
+                if name == "instructions":
+                    new, block = instruction_update(current, base, prior)
+                elif name == "config":
+                    new, keep_effort = plan_config(current, base, prior, source, args.project is None,
+                                                   profile.slug == receipt.profile)
+                elif name == "skill":
+                    new = (source / "agents/skills/astra-orchestrator/SKILL.md").read_bytes()
+                else:
+                    new = (source / "codex/agents" / f"{name}.toml").read_bytes()
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
         if new != current:
@@ -244,6 +267,8 @@ def run(args):
             entry = {"original": prior["original"] if prior else encode(current), "installed": encode(new)}
             if name == "instructions":
                 entry["block"] = encode(block)
+            if keep_effort:
+                entry["local_effort"] = True
             if encode(base) != entry["original"]:
                 entry["base"] = encode(base)
             records[name] = entry

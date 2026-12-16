@@ -61,6 +61,16 @@ and components. Refresh the checkout first to pick up upstream changes.
 Use `--profile` with a name or number to change profiles. For example,
 `./setup.sh --update --profile economy` switches the global install to Economy.
 
+If you changed the top-level `model_reasoning_effort` after installation,
+updating the same profile keeps your choice. For example, a Balanced
+installation with a local effort of `high` stays at `high`. Setup reports the
+override during updates and in `--status`. Switching to a different profile
+applies its effort. Uninstall preserves your local choice.
+
+If an older installer reports `Restore conflict: model_reasoning_effort changed
+since installation`, pull the latest changes and retry `./setup.sh --update`.
+The failed check happens before setup writes any managed files.
+
 `--status` lists the profile, backup location and each managed file's state.
 A modified file may contain unrelated edits that setup can preserve. An update
 can recreate missing managed files. `--uninstall` restores prior settings and
@@ -198,10 +208,11 @@ Keep them private. The installer removes its record after successful removal.
 A failed write triggers rollback. If a process is interrupted and leaves a
 `.pending` recovery file, inspect that backup before retrying.
 
-If you edit a managed role, skill, instruction block or model setting,
-setup stops on a conflict. Save your edits separately and restore the
-installed content before retrying. Changes outside managed settings and
-instruction text are preserved.
+The local effort exception covers a nonempty string. Deleting the setting,
+changing its type, or editing another managed setting, role, skill or
+instruction block still triggers a conflict. Save those edits separately
+and restore the installed content before retrying. Setup preserves edits
+outside managed settings and instruction text.
 
 Earlier manual installations have no backup record. Setup leaves them alone
 on `--uninstall`. Installing over an old copy backs up its current contents,

@@ -204,6 +204,64 @@ class InstallerLifecycleTests(unittest.TestCase):
         self.assertEqual(tomllib.loads(config.read_text())["custom"]["keep"], "yes")
         self.assertIn("Local note: keep this.", instructions.read_text())
 
+    def test_local_root_effort_survives_updates_and_uninstall(self):
+        for scope, flags in (("global", []), ("project", ["--project", self.project])):
+            with self.subTest(scope=scope):
+                skill, config, _, _ = self.paths(scope)
+                config.parent.mkdir(exist_ok=True)
+                config.write_text('model = "mine"\nmodel_reasoning_effort = "low"\n')
+                self.assertEqual(self.install(scope).returncode, 0)
+                edited = config.read_bytes().replace(
+                    b'model_reasoning_effort = "medium"', b'model_reasoning_effort = "high" # local'
+                )
+                config.write_bytes(edited)
+                saved_skill = skill.read_bytes()
+                skill.unlink()
+                for _ in range(2):
+                    update = self.run_setup(*flags, "--update", "--yes")
+                    self.assertEqual(update.returncode, 0, update.stderr)
+                    self.assertIn("Keeping local model_reasoning_effort", update.stdout)
+                    self.assertEqual(config.read_bytes(), edited)
+                    self.assertEqual(skill.read_bytes(), saved_skill)
+                self.assertIn("Local override: model_reasoning_effort",
+                              self.run_setup(*flags, "--status").stdout)
+                config.write_bytes(edited + b'\n[custom]\nkeep = true\n')
+                result = self.run_setup(*flags, "--uninstall", "--yes")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                restored = tomllib.loads(config.read_text())
+                self.assertEqual(restored, {"model": "mine", "model_reasoning_effort": "high",
+                                           "custom": {"keep": True}})
+                self.assertIn("# local", config.read_text())
+
+    def test_profile_switch_uses_new_effort_and_saves_local_choice_for_uninstall(self):
+        self.assertEqual(self.install().returncode, 0)
+        _, config, _, _ = self.paths()
+        config.write_text(config.read_text().replace('model_reasoning_effort = "medium"',
+                                                     'model_reasoning_effort = "low"'))
+        result = self.run_setup("--update", "--profile", "performance", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(tomllib.loads(config.read_text())["model_reasoning_effort"], "high")
+        self.assertEqual(self.run_setup("--uninstall", "--yes").returncode, 0)
+        self.assertEqual(tomllib.loads(config.read_text()), {"model_reasoning_effort": "low"})
+
+    def test_local_effort_does_not_bypass_other_conflicts(self):
+        self.assertEqual(self.install().returncode, 0)
+        _, config, _, _ = self.paths()
+        installed = config.read_bytes()
+        receipt = self.codex_home / "astra-orchestrator/global.json"
+        backup = receipt.read_bytes()
+        for replacement in (b'', b'model_reasoning_effort = 3',
+                            b'model_reasoning_effort = "high"'):
+            edited = installed.replace(b'model_reasoning_effort = "medium"', replacement)
+            if b'"high"' in replacement:
+                edited = edited.replace(b'enabled = true', b'enabled = false')
+            config.write_bytes(edited)
+            result = self.run_setup("--update", "--yes")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("conflict", result.stderr.lower())
+            self.assertEqual(config.read_bytes(), edited)
+            self.assertEqual(receipt.read_bytes(), backup)
+
     def test_uninstall_restores_preexisting_files_after_repeated_updates(self):
         config = self.project / ".codex/config.toml"
         instructions = self.project / "AGENTS.md"

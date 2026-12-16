@@ -5,7 +5,8 @@ import json
 import re
 import tomllib
 
-ROOT_KEYS = ("model", "model_reasoning_effort")
+ROOT_EFFORT = "model_reasoning_effort"
+ROOT_KEYS = ("model", ROOT_EFFORT)
 PERMISSIONS = ("approval_policy", "sandbox_mode")
 LIMIT = "max_concurrent_threads_per_session"
 AGENT_KEYS = ("enabled", LIMIT, "default_subagent_model", "default_subagent_reasoning_effort")
@@ -103,12 +104,14 @@ def edit(data, doc, changes, *, remove_table=False):
     return result
 
 
-def merge_config(current: bytes, profile: bytes, *, global_install: bool) -> bytes:
+def merge_config(current: bytes, profile: bytes, *, global_install: bool, keep_effort=False) -> bytes:
     profile_doc = parse(profile)
     if not current and not global_install:
         return profile
     doc = parse(current)
     changes = settings(profile_doc, not global_install)
+    if keep_effort:
+        changes.pop(("", ROOT_EFFORT))
     for key in PERMISSIONS:
         if key in doc:
             changes.pop(("", key), None)
@@ -129,6 +132,9 @@ def restore_config(current: bytes, installed: bytes, original: bytes, *, global_
         if path[1] in PERMISSIONS and path[1] in baseline:
             continue  # Project permissions already set by the user are never managed.
         if now.get(path) != value or type(now.get(path)) is not type(value):
+            if path == ("", ROOT_EFFORT) and isinstance(now[path], str) and now[path].strip():
+                # Leave the local choice in the user's baseline, including on uninstall.
+                continue
             raise ValueError(f"Restore conflict: {path[1]} changed since installation")
         changes[path] = before.get(path, MISSING)
     return edit(current, doc, changes, remove_table="agents" not in baseline)
