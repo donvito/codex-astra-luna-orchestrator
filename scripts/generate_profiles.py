@@ -4,7 +4,7 @@
 import argparse
 import sys
 
-from profile_data import LUNA, ROOT, load_profiles
+from profile_data import EFFORTS, LUNA, ROOT, effort_order, load_profiles
 
 TEMPLATES = ROOT / "templates"
 START = "<!-- profiles:start -->"
@@ -18,9 +18,14 @@ def render_profile(p):
         ("SKILL.md", "agents/skills/astra-orchestrator/SKILL.md"),
     ]:
         template = (TEMPLATES / source).read_text(encoding="utf-8")
-        yield base / target, template.format(p=p, luna=LUNA)
+        yield base / target, template.format(
+            p=p, luna=LUNA, efforts=" > ".join(EFFORTS),
+            execution_order=" > ".join(effort_order(p.luna_effort)),
+            review_order=" > ".join(effort_order(p.review_effort)),
+            diagnosis_order=" > ".join(effort_order(p.escalation_effort)),
+        )
     for role in sorted((TEMPLATES / "agents").glob("*.toml")):
-        model, effort = (p.reviewer, p.review_effort) if role.stem == "reviewer" else (LUNA, p.luna_effort)
+        model, effort = p.role_settings(role.stem)
         yield base / "codex/agents" / role.name, role.read_text(encoding="utf-8").format(
             model=model, effort=effort
         )

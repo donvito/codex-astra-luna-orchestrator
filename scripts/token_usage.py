@@ -21,7 +21,7 @@ import argparse
 import json
 import os
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -102,6 +102,7 @@ def analyze_thread(path: Path, meta: dict) -> dict:
     responses: dict[str, int] = defaultdict(int)
     model = None
     effort = None
+    context_transitions: list[dict] = []
     first_ts = parse_ts(meta.get("timestamp"))
     last_ts = first_ts
     last_total = None
@@ -123,8 +124,17 @@ def analyze_thread(path: Path, meta: dict) -> dict:
             kind = obj.get("type")
             payload = obj.get("payload") or {}
             if kind == "turn_context":
-                model = payload.get("model") or model
-                effort = payload.get("effort") or effort
+                # An incomplete record cannot confirm a previously observed pair.
+                model = payload.get("model") or None
+                effort = payload.get("effort") or None
+                pair = (model, effort)
+                previous = context_transitions[-1] if context_transitions else None
+                if previous is None or (previous["model"], previous["effort"]) != pair:
+                    context_transitions.append({
+                        "timestamp": ts.isoformat() if ts else None,
+                        "model": model,
+                        "effort": effort,
+                    })
             elif kind == "token_usage_record" or (
                 kind == "event_msg" and payload.get("type") == "token_usage_record"
             ):
@@ -159,6 +169,7 @@ def analyze_thread(path: Path, meta: dict) -> dict:
         "nickname": nickname,
         "model": model,
         "effort": effort,
+        "context_transitions": context_transitions,
         "cwd": meta.get("cwd"),
         "cli_version": meta.get("cli_version"),
         "started": first_ts,
@@ -471,10 +482,23 @@ def render_comparison_markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
+def thread_labels(ids):
+    """Keep short IDs when unique, expanding collisions in concurrent sessions."""
+    prefixes = Counter(item[:8] for item in ids if item)
+    labels = {}
+    for item in ids:
+        if not item:
+            labels[item] = "unknown"
+        else:
+            labels[item] = item if prefixes[item[:8]] > 1 else item[:8]
+    return labels
+
+
 def render_markdown(root_id: str, threads: list[dict], include_guardian: bool) -> str:
     root = next((t for t in threads if t["role"] == "root"), None)
     counted = [t for t in threads if include_guardian or not is_guardian(t["role"])]
     skipped = [t for t in threads if t not in counted]
+    labels = thread_labels([t["id"] for t in threads])
 
     starts = [t["started"] for t in threads if t["started"]]
     ends = [t["ended"] for t in threads if t["ended"]]
@@ -506,9 +530,10 @@ def render_markdown(root_id: str, threads: list[dict], include_guardian: bool) -
         for model, usage in sorted(t["per_model"].items()):
             uncached = usage["input_tokens"] - usage["cached_input_tokens"]
             label = t["role"] + (f" ({t['nickname']})" if t["nickname"] else "")
-            effort = t["effort"] if model == t["model"] else "?"
+            efforts = {item["effort"] for item in t["context_transitions"] if item["model"] == model}
+            effort = "mixed" if len(efforts) > 1 else (next(iter(efforts), None) or "unknown")
             lines.append(
-                f"| `{t['id'][:8]}` | {label} | {model} / {effort} | {t['responses'].get(model, 0)} | "
+                f"| `{labels[t['id']]}` | {label} | {model} / {effort} | {t['responses'].get(model, 0)} | "
                 f"{fmt_int(uncached)} | {fmt_int(usage['cached_input_tokens'])} | {fmt_int(usage['output_tokens'])} | "
                 f"{fmt_int(usage['reasoning_output_tokens'])} | {fmt_int(usage['total_tokens'])} | "
                 f"{fmt_duration(t['started'], t['ended'])} |"
@@ -517,6 +542,15 @@ def render_markdown(root_id: str, threads: list[dict], include_guardian: bool) -
             add_usage(by_model[model], usage)
             by_model_responses[model] += t["responses"].get(model, 0)
     lines.append("")
+
+    lines.extend(["### Observed model and effort by thread", ""])
+    for t in counted:
+        states = " -> ".join(
+            f"{item['model'] or 'unknown model'} / {item['effort'] or 'unknown effort'}"
+            for item in t["context_transitions"]
+        )
+        lines.append(f"- {t['role']} (`{labels[t['id']]}`) {states or 'no turn_context recorded'}")
+    lines.extend(["", "A logged context alone cannot establish how a model was selected.", ""])
 
     lines.append("| Model | Threads | Responses | Uncached in | Cached in | Output | Reasoning | Total |")
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|")
@@ -542,7 +576,7 @@ def render_markdown(root_id: str, threads: list[dict], include_guardian: bool) -
         lines.append("")
         lines.append(
             "Skipped auto-review threads: "
-            + ", ".join(f"`{t['id'][:8]}` ({t['model'] or 'unknown'})" for t in skipped)
+            + ", ".join(f"`{labels[t['id']]}` ({t['model'] or 'unknown'})" for t in skipped)
             + ". Pass `--include-guardian` to count them."
         )
     return "\n".join(lines)
@@ -569,14 +603,16 @@ def list_sessions(sessions: dict[str, list[tuple[Path, dict]]], limit: int) -> N
         n_sub = sum(1 for r in roles if not is_guardian(r))
         rows.append((started or datetime.min.replace(tzinfo=timezone.utc), root_id, n_sub, (root_meta or metas[0]).get("cwd")))
     rows.sort(reverse=True)
+    labels = thread_labels(list(sessions))
     print("started (UTC)       root id   subagents  cwd")
     for started, root_id, n_sub, cwd in rows[:limit]:
-        print(f"{started.strftime('%Y-%m-%d %H:%M'):<19} {root_id[:8]}  {n_sub:>9}  {cwd}")
+        print(f"{started.strftime('%Y-%m-%d %H:%M'):<19} {labels[root_id]}  {n_sub:>9}  {cwd}")
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sessions-dir", default=os.path.expanduser("~/.codex/sessions"))
+    codex_home = Path(os.environ.get("CODEX_HOME") or "~/.codex").expanduser()
+    parser.add_argument("--sessions-dir", default=codex_home / "sessions")
     parser.add_argument("--date", help="Only scan rollouts for this day (YYYY-MM-DD). Much faster.")
     parser.add_argument("--list", action="store_true", help="List root sessions and their subagent counts.")
     parser.add_argument("--limit", type=int, default=20, help="Rows to show with --list.")

@@ -6,7 +6,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LUNA = "gpt-6-luna"
-EFFORTS = {"low", "medium", "high", "xhigh", "max"}
+EFFORTS = ("max", "xhigh", "high", "medium", "low")
+ROLES = ("explorer", "worker", "tester", "researcher", "reviewer")
+
+
+def effort_order(requested, cap=None):
+    """Same-model candidates, strongest first, bounded by request and optional ceiling."""
+    start = EFFORTS.index(requested)
+    if cap is not None:
+        start = max(start, EFFORTS.index(cap))
+    return EFFORTS[start:]
 
 
 @dataclass(frozen=True)
@@ -24,6 +33,13 @@ class Profile:
     @property
     def escalation_effort(self):
         return "max" if self.review_effort == "max" else "high"
+
+    def role_settings(self, role):
+        if role not in ROLES:
+            raise ValueError(f"Unknown role: {role}")
+        if role == "reviewer":
+            return self.reviewer, self.review_effort
+        return LUNA, self.luna_effort
 
     def requirements(self):
         return {

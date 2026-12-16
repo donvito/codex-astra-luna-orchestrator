@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -6,13 +7,21 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from scripts.token_usage import build_comparison, collect_sessions, thread_role
+from scripts.token_usage import analyze_thread, build_comparison, collect_sessions, thread_labels, thread_role
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "token_usage.py"
 STRING_ROLES = ("review", "compact", "memory_consolidation")
 
 
 class ThreadRoleTests(unittest.TestCase):
+    def test_missing_thread_id_is_reported_as_unknown(self):
+        self.assertEqual(thread_labels([None, "worker"]), {None: "unknown", "worker": "worker"})
+
+    def test_simultaneous_siblings_have_distinct_labels(self):
+        labels = thread_labels(["01a079f5-one", "01a079f5-two", "01a079fa-three"])
+        self.assertNotEqual(labels["01a079f5-one"], labels["01a079f5-two"])
+        self.assertEqual(labels["01a079fa-three"], "01a079fa")
+
     def test_string_subagent_sources(self):
         for role in STRING_ROLES:
             with self.subTest(role=role):
@@ -46,6 +55,76 @@ class ThreadRoleTests(unittest.TestCase):
 
 
 class TokenUsageCliTests(unittest.TestCase):
+    def test_context_transitions_do_not_reuse_effort_across_models(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "rollout-root.jsonl"
+            meta = {"id": "root", "session_id": "root", "source": "cli"}
+            records = [
+                {"type": "turn_context", "timestamp": "2026-09-09T12:00:00Z", "payload": {"model": "model-a", "effort": "medium"}},
+                {"type": "turn_context", "timestamp": "2026-09-09T12:01:00Z", "payload": {"model": "model-b"}},
+                {"type": "turn_context", "timestamp": "2026-09-09T12:02:00Z", "payload": {"model": "model-b", "effort": "high"}},
+                {"type": "turn_context", "timestamp": "2026-09-09T12:03:00Z", "payload": {"model": "model-a", "effort": "medium"}},
+            ]
+            path.write_text("\n".join(json.dumps(record) for record in records), encoding="utf-8")
+
+            report = analyze_thread(path, meta)
+
+        self.assertEqual(
+            [(item["model"], item["effort"]) for item in report["context_transitions"]],
+            [("model-a", "medium"), ("model-b", None), ("model-b", "high"), ("model-a", "medium")],
+        )
+        self.assertEqual(report["effort"], "medium")
+
+    def test_child_context_does_not_inherit_parent_effort(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent_path = Path(directory) / "parent.jsonl"
+            child_path = Path(directory) / "child.jsonl"
+            parent_path.write_text(json.dumps({
+                "type": "turn_context", "payload": {"model": "model-a", "effort": "medium"}
+            }), encoding="utf-8")
+            child_path.write_text(json.dumps({
+                "type": "turn_context", "payload": {"model": "model-a"}
+            }), encoding="utf-8")
+
+            parent = analyze_thread(parent_path, {"id": "root", "session_id": "root", "source": "cli"})
+            child = analyze_thread(child_path, {
+                "id": "child", "session_id": "root",
+                "source": {"subagent": {"thread_spawn": {"agent_role": "worker"}}},
+            })
+
+        self.assertEqual(parent["effort"], "medium")
+        self.assertIsNone(child["effort"])
+        self.assertEqual(child["context_transitions"][0]["effort"], None)
+
+    def test_report_distinguishes_requested_names_from_observed_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sessions = Path(directory) / "sessions"
+            sessions.mkdir()
+            for role, contexts in (
+                ("root", [("gpt-6.3-astra", "medium")]),
+                ("worker", [("gpt-6-luna", "high"), ("gpt-6-luna", "medium"),
+                            ("gpt-6-luna", "medium"), ("gpt-6-luna", None)]),
+                ("explorer", []),
+            ):
+                records = [{"type": "session_meta", "payload": {
+                    "id": role, "session_id": "root",
+                    "source": "cli" if role == "root" else {"subagent": role},
+                }}]
+                for model, effort in contexts:
+                    records.append({"type": "turn_context", "payload": {"model": model, "effort": effort}})
+                (sessions / f"rollout-{role}.jsonl").write_text(
+                    "\n".join(json.dumps(item) for item in records), encoding="utf-8"
+                )
+            command = [sys.executable, str(SCRIPT), "--root", "root"]
+            env = dict(os.environ, CODEX_HOME=directory)
+            markdown = subprocess.check_output(command, text=True, env=env)
+            self.assertIn("gpt-6-luna / high -> gpt-6-luna / medium -> gpt-6-luna / unknown effort", markdown)
+            self.assertIn("explorer (`explorer`) no turn_context recorded", markdown)
+            report = json.loads(subprocess.check_output([*command, "--format", "json"], env=env))
+            worker = next(t for t in report["threads"] if t["role"] == "worker")
+            self.assertEqual(len(worker["context_transitions"]), 3)
+            self.assertIsNone(worker["effort"])
+
     def run_cli(self, *args):
         with tempfile.TemporaryDirectory() as directory:
             for index, role in enumerate(("root", *STRING_ROLES)):

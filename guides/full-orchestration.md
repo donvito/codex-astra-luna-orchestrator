@@ -21,8 +21,17 @@ skill's model guidance in sync. Only the parent sets session permissions.
 
 ## Check a run
 
+On a complex task, look for the profile and planned model choices before
+the first delegation. One possible early update is “Using $astra-orchestrator
+with Balanced. I plan to use Luna High for exploration and Luna Medium for
+implementation because the repository limits workers to Medium.”
+
 Try a task with two independent questions, such as mapping the existing
 export API and checking how the UI stores active filters. Ask for parallel
 explorers and a combined report with file references. Use `/subagents` in the
-CLI to inspect their work. For changes, check the integrated diff and original
-acceptance tests. See [measurement](token-usage.md) for comparing runs.
+CLI to inspect their work. A launch notice confirms an agent was started.
+Check the corresponding child thread and logged settings for evidence of
+model use. In a long session, distinguish what happened before and after a
+status question. A later correction cannot verify earlier skill use.
+
+For changes, check the integrated diff and original acceptance tests. See [measurement](token-usage.md) for comparing runs.

@@ -10,9 +10,8 @@ import sys
 from check_models import check_catalog
 from config_merge import merge_config, restore_config
 from install_state import Receipt, decode, encode, read_file
-from profile_data import ROOT, load_profiles
+from profile_data import ROLES, ROOT, load_profiles
 
-ROLES = ("explorer", "worker", "tester", "researcher", "reviewer")
 GROUPS = {".codex": ("config", *ROLES), ".agents": ("skill",), "AGENTS.md": ("instructions",)}
 WORKFLOWS = {
     "economy": "routine work with a two-agent cap",

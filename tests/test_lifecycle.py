@@ -76,6 +76,21 @@ class InstallerLifecycleTests(unittest.TestCase):
         self.assertNotEqual(update.returncode, 0)
         self.assertFalse(any(self.base.rglob("SKILL.md")))
 
+    def test_installed_instructions_cover_first_delegation_and_status_questions(self):
+        for scope in ("global", "project"):
+            with self.subTest(scope=scope):
+                result = self.install(scope)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                skill, _, _, instructions = self.paths(scope)
+                startup = instructions.read_text()
+                self.assertIn("before the first delegation", startup)
+                self.assertIn("A status question alone does not activate the skill", startup)
+                policy = skill.read_text()
+                self.assertIn("Before the first delegation", policy)
+                self.assertIn("Status questions are read-only", policy)
+                self.assertIn("Across context compaction or handoff", policy)
+                self.assertIn('model="gpt-6-luna"` and `reasoning_effort="medium"', policy)
+
     def test_default_global_restores_custom_files_and_settings(self):
         skill, config, agents, instructions = self.paths()
         skill.parent.mkdir(parents=True)

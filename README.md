@@ -119,22 +119,51 @@ and 2 for an unavailable check or invalid arguments.
 python3 scripts/check_models.py --profile balanced
 ```
 
+### Preview a constrained assignment
+
+From this checkout, preview one profile role against the CLI catalog.
+Supply a cap only when a rule actually applies to that assignment.
+
+```sh
+python3 scripts/check_models.py --profile balanced --role worker --cap medium
+python3 scripts/check_models.py --profile balanced --role explorer
+```
+
+With Luna High and Medium available, the first request selects a generic
+Luna Medium worker. The second keeps the named Luna High explorer. The JSON
+reports `unavailable` and exits 1 if the catalog offers no compatible pair.
+This preview uses the shipped profile and the supplied cap. It does not read
+live instructions, inspect local role overrides, launch agents or change settings.
+
 ## How work is routed
 
-- Quick questions, tightly coupled edits and simple fixes stay with the root when practical.
-- For a bounded feature, a worker can implement the change and a tester can
-  independently verify it. Explorers map separate paths in parallel. A researcher
-  checks version-specific facts. One writer owns a given file at a time.
-- High-impact changes get an independent review. The root resolves findings,
-  integrates the work and verifies the original request.
-- For a reasoning blocker, narrow the failing case, retry once at Luna Max
-  if needed, then seek a diagnosis from the profile's review model. Skip
-  levels already attempted. Fix missing inputs and environment issues directly.
+The [installed skill](profiles/balanced/agents/skills/astra-orchestrator/SKILL.md)
+directs Codex to check available models, supported efforts and applicable
+limits before the first batch. For complex work, the installed `AGENTS.md`
+asks the lead to load the skill before delegating. Its progress update
+identifies the planned assignments. The lead keeps task IDs and observed
+settings across handoffs and reports discrepancies when discovered.
+`--status` checks installation only. To verify a particular run, compare
+the early progress update with child thread records. The root's effort is a default for the lead.
+A worker-only cap applies to implementation work, while a session-wide cap
+applies to all assignments.
 
-These are skill instructions. Codex determines the actual tool calls.
-The named roles pin models and effort. A higher-effort retry uses a fresh
-generic agent when the client supports it. See the
-[generated Balanced skill](profiles/balanced/agents/skills/astra-orchestrator/SKILL.md).
+- Keep the assigned model and choose the strongest supported effort within
+  both the requested level and the cap. If a named role pins a conflicting
+  value, request a fresh generic agent with the explicit model and effort
+  while preserving its scope and restrictions. [Codex role settings take
+  precedence over spawn arguments](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agents).
+- Report when the client cannot honor the request. The skill supplies
+  instructions and the client controls execution. A successful spawn alone
+  cannot confirm the model used.
+- Handle straightforward tasks locally. Investigate independent paths in
+  parallel and keep one writer per file. If a runner is exclusive, only
+  its owner runs the affected commands. Other investigation can continue.
+- Check findings against the acceptance criteria even after agents finish.
+  [Retries and review](guides/complex-repo-work.md) respect the applicable limits.
+- A status question such as “Are Luna workers running?” leaves the workflow
+  unchanged. Distinguish active workers from finished investigators, and
+  requested settings from [logged model and effort](guides/token-usage.md#rollout-data).
 
 **Permissions are inherited.** Global setup leaves your approval and
 sandbox settings alone. Project setup supplies `workspace-write` and

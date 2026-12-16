@@ -13,8 +13,16 @@ a task. The report reads model/effort from `turn_context`, token counts from
 `token_usage_record`, and timestamps from rollout records. Older rollouts that
 only contain cumulative token counters are supported where possible.
 
-Run the script on a machine and account that can read the session files. If
-they live elsewhere, pass `--sessions-dir /path/to/sessions`. That directory
+Each JSON thread includes `context_transitions` in observation order.
+Consecutive identical settings are collapsed. Missing fields are shown as
+unknown, even when a previous record included them. Markdown lists these changes
+even for threads without usage samples. Inspect the child thread matching
+your task ID. A model matching the parent can also be an explicit choice.
+Only the spawn record can show what was requested. A thread name or a
+completed task alone cannot establish which model ran.
+
+The script looks under `$CODEX_HOME/sessions` if configured. To override
+the location, pass `--sessions-dir /path/to/sessions`. That directory
 must include the root and child rollouts for each compared session. `--date`
 restricts scanning to one dated directory. Omit it when runs span dates. A full
 scan takes longer. The script does not fetch remote data or infer task outcomes.
@@ -118,7 +126,7 @@ CLI aggregates by profile label across all rows in a manifest, so compare the
 same task mix for every profile, or make a separate manifest per task.
 
 Use the [profile table](../README.md#pick-a-profile) to choose configurations.
-Check the observed model and effort using `--root` and record overrides in your
+Check the observed context transitions using `--root` and record overrides in your
 profile label. The script groups by the label you assign.
 
 ## Reading results
