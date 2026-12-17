@@ -1,5 +1,6 @@
 """Black-box lifecycle tests for the shared Python installer."""
 
+import json
 import os
 import subprocess
 import sys
@@ -67,6 +68,103 @@ class InstallerLifecycleTests(unittest.TestCase):
         self.assertTrue(agents.is_dir())
         self.assertTrue(instructions.is_file())
         self.assertTrue(list(agents.glob("*.toml")))
+
+    def test_v3_scale_workflow_update_preserves_model_override_and_reverts(self):
+        for scope, flags in (("global", []), ("project", ["--project", self.project])):
+            with self.subTest(scope=scope):
+                skill, config, agents, _ = self.paths(scope)
+                helper = skill.parent / "scripts/board.py"
+                config.parent.mkdir(exist_ok=True)
+                config.write_text('[agents]\nmax_threads = 3\n')
+                result = self.run_setup(*flags, "--profile", "10", "--scale", "S1",
+                                        "--workflow", "build-optimized", "--yes")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(tomllib.loads(config.read_text())["agents"]["max_threads"], 4)
+                self.assertIn("Build Optimized", skill.read_text())
+                self.assertEqual(helper.read_bytes(), (ROOT / "templates/board.py").read_bytes())
+                worker = (agents / "worker.toml").read_bytes()
+                config.write_text(config.read_text().replace('model_reasoning_effort = "max"',
+                                                              'model_reasoning_effort = "high"'))
+                for change in [("--scale", "s2"), (), ("--workflow", "fast")]:
+                    result = self.run_setup(*flags, "--update", "--yes", *change)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    current = tomllib.loads(config.read_text())
+                    self.assertEqual(current["agents"]["max_threads"], 8)
+                    self.assertEqual(current["model_reasoning_effort"], "high")
+                    self.assertIn("up to 8 concurrent", skill.read_text())
+                    self.assertIn("Build Optimized" if "--workflow" not in change else "Fast workflow",
+                                  skill.read_text())
+                    self.assertEqual(worker, (agents / "worker.toml").read_bytes())
+                config.write_text(config.read_text() + "\n# Unrelated note\n")
+                status = self.run_setup(*flags, "--status").stdout
+                for field in ("Scale: s2", "Workflow: fast", "Configured cap: 8",
+                              "Local override: model_reasoning_effort = high"):
+                    self.assertIn(field, status)
+                self.assertEqual(self.run_setup(*flags, "--update", "--yes", "--profile", "economy").returncode, 0)
+                self.assertEqual(tomllib.loads(config.read_text())["agents"]["max_threads"], 8)
+                self.assertEqual(self.run_setup(*flags, "--update", "--yes", "--scale", "profile").returncode, 0)
+                self.assertEqual(tomllib.loads(config.read_text())["agents"]["max_threads"], 2)
+                self.assertEqual(self.run_setup(*flags, "--uninstall", "--yes").returncode, 0)
+                self.assertFalse(helper.exists())
+                self.assertEqual(tomllib.loads(config.read_text()),
+                                 {"agents": {"max_threads": 3}, "model_reasoning_effort": "high"})
+
+    def test_legacy_receipt_upgrade_and_helper_conflicts(self):
+        self.assertEqual(self.install(profile="deep-work").returncode, 0)
+        skill, config, _, _ = self.paths()
+        board = skill.parent / "scripts/board.py"
+        receipt = self.codex_home / "astra-orchestrator/global.json"
+        legacy = json.loads(receipt.read_bytes())
+        for key in ("scale", "workflow"):
+            del legacy[key]
+        del legacy["files"]["board"]
+        receipt.write_text(json.dumps(legacy))
+        before = receipt.read_bytes()
+        board.write_bytes(b"unmanaged")
+        self.assertNotEqual(self.run_setup("--update", "--yes").returncode, 0)
+        self.assertEqual(receipt.read_bytes(), before)
+        self.assertEqual(board.read_bytes(), b"unmanaged")
+        board.unlink()
+        result = self.run_setup("--update", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(tomllib.loads(config.read_text())["agents"]["max_concurrent_threads_per_session"], 6)
+        self.assertEqual(json.loads(receipt.read_bytes())["workflow"], "adaptive")
+        original = board.read_bytes()
+        board.write_bytes(original + b"\n# custom\n")
+        snapshot = (skill.read_bytes(), config.read_bytes(), receipt.read_bytes())
+        self.assertNotEqual(self.run_setup("--update", "--scale", "s3", "--yes").returncode, 0)
+        self.assertEqual((skill.read_bytes(), config.read_bytes(), receipt.read_bytes()), snapshot)
+        board.write_bytes(original)
+        self.assertEqual(self.run_setup("--uninstall", "--yes").returncode, 0)
+        self.assertFalse(board.exists())
+
+    def test_configure_interactive_with_redirected_input(self):
+        result = subprocess.run([sys.executable, INSTALLER, "--configure"], env=self.env, check=False,
+                                input="10\nbad\n3\n4\n\n\n\n", text=True, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        skill, config, _, _ = self.paths()
+        self.assertIn("Build Optimized", skill.read_text())
+        self.assertEqual(tomllib.loads(config.read_text())["agents"]["max_concurrent_threads_per_session"], 12)
+
+    def test_instructions_only_have_no_effective_scale_or_workflow(self):
+        result = subprocess.run([sys.executable, INSTALLER, "--profile", "balanced"], env=self.env, check=False,
+                                input="n\nn\ny\n", text=True, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = self.codex_home / "astra-orchestrator/global.json"
+        before = receipt.read_bytes()
+        for option in (("--scale", "s3"), ("--workflow", "fast")):
+            self.assertNotEqual(self.run_setup("--update", *option, "--yes").returncode, 0)
+        self.assertEqual(before, receipt.read_bytes())
+        status = self.run_setup("--status")
+        self.assertNotIn("Scale:", status.stdout)
+        self.assertNotIn("Workflow:", status.stdout)
+
+    def test_reject_invalid_policy_before_writes(self):
+        for options in (("--scale", "s4"), ("--workflow", "missing"), ("--status", "--scale", "s1"),
+                        ("--uninstall", "--workflow", "fast"), ("--configure",)):
+            result = self.run_setup(*options, "--yes")
+            self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any(self.base.rglob("SKILL.md")))
 
     def test_status_when_absent_and_update_requires_install(self):
         status = self.run_setup("--status")

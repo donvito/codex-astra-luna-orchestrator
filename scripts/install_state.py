@@ -66,6 +66,8 @@ class Receipt:
         self.raw = read_file(self.path)
         self.files = {}
         self.profile = None
+        self.scale = "profile"
+        self.workflow = "adaptive"
         self.created = set()
         if self.raw is not None:
             state = json.loads(self.raw)
@@ -73,13 +75,16 @@ class Receipt:
                 raise ValueError(f"Unexpected installation record at {self.path}")
             self.files = state["files"]
             self.profile = state["profile"]
+            self.scale = state.get("scale", "profile")
+            self.workflow = state.get("workflow", "adaptive")
             self.created = set(state["created"])
             if not self.files or not self.files.keys() <= paths.keys():
                 raise ValueError(f"Unknown managed files in {self.path}")
 
-    def commit(self, profile, records, changes):
+    def commit(self, profile, records, changes, *, scale="profile", workflow="adaptive"):
         """Save a private recovery copy before writes. Roll back ordinary write failures."""
-        if not changes and records == self.files and profile == self.profile:
+        if (not changes and records == self.files and profile == self.profile
+                and (scale, workflow) == (self.scale, self.workflow)):
             return
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         for path in changes:
@@ -89,7 +94,7 @@ class Receipt:
                 self.created.add(str(parent))
         data = None
         if records:
-            data = json.dumps(dict(version=1, scope=self.key, profile=profile,
+            data = json.dumps(dict(version=1, scope=self.key, profile=profile, scale=scale, workflow=workflow,
                                    files=records, created=sorted(self.created))).encode()
         # Include the receipt last so an interruption cannot leave it out of sync.
         plan = {**changes, self.path: (self.raw, data)}

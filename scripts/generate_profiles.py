@@ -4,31 +4,17 @@
 import argparse
 import sys
 
-from profile_data import EFFORTS, LUNA, ROOT, effort_order, load_profiles
+from orchestration import COMPONENTS, render_components
+from profile_data import ROOT, load_profiles
 
-TEMPLATES = ROOT / "templates"
 START = "<!-- profiles:start -->"
 END = "<!-- profiles:end -->"
 
 
 def render_profile(p):
     base = ROOT / "profiles" / p.slug
-    for source, target in [
-        ("config.toml", "codex/config.toml"),
-        ("SKILL.md", "agents/skills/astra-orchestrator/SKILL.md"),
-    ]:
-        template = (TEMPLATES / source).read_text(encoding="utf-8")
-        yield base / target, template.format(
-            p=p, luna=LUNA, efforts=" > ".join(EFFORTS),
-            execution_order=" > ".join(effort_order(p.luna_effort)),
-            review_order=" > ".join(effort_order(p.review_effort)),
-            diagnosis_order=" > ".join(effort_order(p.escalation_effort)),
-        )
-    for role in sorted((TEMPLATES / "agents").glob("*.toml")):
-        model, effort = p.role_settings(role.stem)
-        yield base / "codex/agents" / role.name, role.read_text(encoding="utf-8").format(
-            model=model, effort=effort
-        )
+    for name, text in render_components(p).items():
+        yield base / COMPONENTS[name], text
 
 
 def render_readme(profiles):
@@ -36,7 +22,7 @@ def render_readme(profiles):
     before, table = path.read_text(encoding="utf-8").split(START)
     _, after = table.split(END)
     rows = [
-        "| Choice | Profile | Root | Luna 6 execution | Reviewer | Max subagents |",
+        "| Choice | Profile | Root | Luna 6 execution | Reviewer | Default cap |",
         "|---:|---|---|---|---|---:|",
     ]
     for p in profiles:
@@ -61,7 +47,7 @@ def main():
             stale.append(path.relative_to(ROOT))
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
+            path.write_text(content, encoding="utf-8", newline="\n")
     if stale:
         print("Run python3 scripts/generate_profiles.py to refresh:", *stale, sep="\n", file=sys.stderr)
         return 1

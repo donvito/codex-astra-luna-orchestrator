@@ -377,6 +377,64 @@ class TokenUsageCliTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("completed' must be true, false, or null", result.stderr)
 
+    def test_compare_separates_scale_and_workflow_and_aggregates_build_metrics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for session_id in ("profile-fast", "s1-fast", "s1-build"):
+                self.make_session(directory, session_id, "2026-09-09T12:00:00Z", 30, {"input_tokens": 10})
+            entries = [
+                {"profile": "balanced", "scale": "profile", "workflow": "fast", "session_id": "profile-fast",
+                 "first_pass_compilation_success": True, "interrupted_build_minutes": 2,
+                 "fixes_per_completed_validation_cycle": 1.5, "validation_cycles_per_resolved_defect": 2},
+                {"profile": "balanced", "scale": "s1", "workflow": "fast", "session_id": "s1-fast",
+                 "first_pass_compilation_success": None, "interrupted_build_minutes": None},
+                {"profile": "balanced", "scale": "s1", "workflow": "build-optimized", "session_id": "s1-build",
+                 "first_pass_compilation_success": False, "interrupted_build_minutes": 8},
+            ]
+            manifest = Path(directory) / "benchmark.json"
+            manifest.write_text(json.dumps({"runs": entries}), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--sessions-dir", directory, "--compare", str(manifest), "--format", "json"],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            groups = json.loads(result.stdout)["profiles"]
+            self.assertEqual([(g["scale"], g["workflow"]) for g in groups], [
+                ("profile", "fast"), ("s1", "fast"), ("s1", "build-optimized")
+            ])
+            self.assertEqual(groups[0]["outcomes"]["first_pass_compilation_success"]["rate"], 1.0)
+            self.assertEqual(groups[0]["build_metrics"]["interrupted_build_minutes"]["average"], 2)
+            self.assertEqual(groups[0]["build_metrics"]["validation_cycles_per_resolved_defect"]["average"], 2)
+            self.assertEqual(groups[1]["outcomes"]["first_pass_compilation_success"]["unknown_runs"], 1)
+            self.assertEqual(groups[1]["build_metrics"]["interrupted_build_minutes"]["unknown_runs"], 1)
+            markdown = subprocess.run(
+                [sys.executable, str(SCRIPT), "--sessions-dir", directory, "--compare", str(manifest)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(markdown.returncode, 0, markdown.stderr)
+            self.assertIn("| balanced | profile | fast |", markdown.stdout)
+            self.assertIn("First-pass compile", markdown.stdout)
+            self.assertIn("balanced / s1 / build-optimized `s1-build`", markdown.stdout)
+
+    def test_manifest_rejects_invalid_dimensions_and_build_metrics(self):
+        cases = [
+            ({"scale": "s4"}, "field 'scale'"),
+            ({"workflow": "slow"}, "field 'workflow'"),
+            ({"interrupted_build_minutes": -1}, "non-negative number"),
+            ({"fixes_per_completed_validation_cycle": True}, "non-negative number"),
+            ({"first_pass_compilation_success": "yes"}, "true, false, or null"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "benchmark.json"
+            for extra, expected in cases:
+                with self.subTest(extra=extra):
+                    manifest.write_text(json.dumps({"runs": [{"profile": "p", "session_id": "id", **extra}]}), encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), "--sessions-dir", directory, "--compare", str(manifest)],
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn(expected, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

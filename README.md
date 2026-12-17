@@ -1,9 +1,22 @@
-# Astra Orchestrator v2 for Codex
+# Astra Orchestrator v3 for Codex
 
-Install a skill that helps Codex decide when to work locally, when to
-delegate and how to verify the result. **Balanced** uses GPT-6.3 Astra at
-medium reasoning to plan and integrate changes. GPT-6 Luna handles focused
-work at high reasoning. A separate Astra 6.3 reviewer checks high-impact changes.
+Choose a **profile** for model and reasoning defaults, a **scale** for concurrent
+subagents and a **workflow** for investigation and validation. The root coordinates
+work, gives independent investigators fresh context where supported, integrates
+changes and verifies the result.
+
+For a repository with a four-subagent limit and costly builds, choose
+**Deep Work · S1 Standard · Build Optimized**. Run setup from this checkout
+and replace `../my-app` with the target repository.
+
+```sh
+./setup.sh --project ../my-app --profile deep-work --scale s1 --workflow build-optimized
+```
+
+For an existing project installation add `--update`. For PowerShell use
+`./setup.ps1` with the same flags. Start a new Codex session after setup.
+The installer changes configuration and instructions. Codex runs the agents,
+builds and tests in the target project.
 
 ## Quick start
 
@@ -38,9 +51,10 @@ path immediately after the flag or leave it out to be prompted.
 ```
 
 1. Press Enter for Balanced, enter a profile name or number, or enter `?` for a guided choice.
-2. Review the target paths and confirm the components. Existing configuration
+2. Choose a scale and workflow. Enter keeps the profile cap and Adaptive on a fresh installation.
+3. Review the target paths and confirm the components. Existing configuration
    and skill files require an extra confirmation before changes.
-3. Start a new Codex session. For project settings, use a repository you
+4. Start a new Codex session. For project settings, use a repository you
    trust and have reviewed.
 
 Invoke the skill in the Codex prompt.
@@ -54,10 +68,53 @@ empty results, quoting and permission checks with tests.
 Codex can also select the skill for complex work through the installed
 `AGENTS.md`. Ask for solo work or explicit delegation to override the default routing.
 
+## Choose scale and workflow
+
+| Scale | Concurrent subagents | Mapping | Diagnosis | Writers | Pre-build checks | Review |
+|---|---:|---:|---:|---:|---:|---:|
+| `s1` Standard | 4 | 4 | 4 | 4 | 4 | 2 |
+| `s2` Expanded | 8 | 6 | 6 | 4 | 6 | 3 |
+| `s3` Massive | 12 | 8 | 8 | 4 | 8 | 4 |
+
+These are ceilings. Broad exploration and impact analysis can use all available slots.
+One writer owns each file. A runner occupies capacity when it is a subagent.
+The root follows lower user, project or client limits, accounting for the root
+where included in the client's count. Setup cannot increase a client's capacity.
+
+`--scale profile` follows the [profile table](#pick-a-profile), preserving
+existing 2, 4 or 6 agent defaults. An explicit scale replaces that table's
+default, including for legacy profiles with a cap in their name. It stays in
+effect across profile switches until you change it.
+
+| Workflow | How it handles the task |
+|---|---|
+| `fast` | Local fixes and focused checks with minimal coordination |
+| `adaptive` | Choose depth and delegation based on scope and risk |
+| `deep-investigation` | Map sources, test competing causes and check affected consumers before edits |
+| `build-optimized` | Include Deep Investigation, batch compatible fixes, review a stable candidate and coordinate one expensive runner |
+
+The Fast workflow is independent of the client's service tier.
+For a full example see [Build Optimized and the investigation board](guides/build-optimized.md).
+
+An interactive terminal prompts for missing selections on installation. With piped
+input, the original profile and component prompts are preserved. Use `--configure`
+to prompt for scale and workflow with redirected input or during an update.
+Pass names on the command line to skip those prompts.
+
 ## Updates and removal
 
-`--update` uses the files in this checkout and keeps the installed profile
-and components. Refresh the checkout first to pick up upstream changes.
+`--update` uses this checkout and keeps installed components, profile, scale
+and workflow unless overridden. Refresh the checkout first. Receipts from v2
+use the profile cap and Adaptive. Updating a managed skill also installs its
+local board helper. Setup stops if an unmanaged file already occupies that path.
+Use `--status` to see selections and the configured cap.
+
+```sh
+./setup.sh --project ../my-app --update --scale s1 --workflow build-optimized
+./setup.sh --project ../my-app --update --workflow adaptive
+./setup.sh --project ../my-app --update --scale profile
+```
+
 Use `--profile` with a name or number to change profiles. For example,
 `./setup.sh --update --profile economy` switches the global install to Economy.
 
@@ -78,7 +135,7 @@ files, removes installer-created files and leaves unrelated files alone.
 Restart Codex after changes.
 
 For automation, `--yes` accepts changes including existing file replacements.
-With a fresh install it selects all components and defaults to Balanced.
+A fresh unattended install selects all components and defaults to Balanced, the profile cap and Adaptive.
 Use `--help` for the full CLI. PowerShell users can also invoke
 `pwsh -NoProfile -File .\setup.ps1 --status`.
 
@@ -93,7 +150,7 @@ Use `--help` for the full CLI. PowerShell users can also invoke
 | A Sol 6.2 lead with an Astra 6.3 reviewer | Sol |
 
 <!-- profiles:start -->
-| Choice | Profile | Root | Luna 6 execution | Reviewer | Max subagents |
+| Choice | Profile | Root | Luna 6 execution | Reviewer | Default cap |
 |---:|---|---|---|---|---:|
 | 1 | `pro` | gpt-6-astra medium | max | gpt-6-astra low | 4 |
 | 2 | `plus` | gpt-6-luna max | medium | gpt-6-astra low | 4 |
@@ -166,6 +223,10 @@ applies to all assignments.
 - Report when the client cannot honor the request. The skill supplies
   instructions and the client controls execution. A successful spawn alone
   cannot confirm the model used.
+- Start independent assignments in fresh threads when supported. A follow-up
+  retains context and is reserved for the same objective. Keep compact evidence,
+  open questions and ownership at the root. Retire completed investigators
+  and refill slots without waiting for an entire batch to finish.
 - Handle straightforward tasks locally. Investigate independent paths in
   parallel and keep one writer per file. If a runner is exclusive, only
   its owner runs the affected commands. Other investigation can continue.
@@ -188,6 +249,7 @@ read-only mode. See [Codex subagent permissions and settings](https://learn.chat
 | Model settings | `~/.codex/config.toml` | `.codex/config.toml` |
 | Five named roles | `~/.codex/agents/` | `.codex/agents/` |
 | Skill | `~/.agents/skills/astra-orchestrator/SKILL.md` | `.agents/skills/astra-orchestrator/SKILL.md` |
+| Optional-use board helper | `~/.agents/skills/astra-orchestrator/scripts/board.py` | `.agents/skills/astra-orchestrator/scripts/board.py` |
 | Instructions | `~/.codex/AGENTS.md` | `AGENTS.md` |
 
 When set, `CODEX_HOME` replaces `~/.codex` for global settings, roles,
@@ -218,7 +280,9 @@ Earlier manual installations have no backup record. Setup leaves them alone
 on `--uninstall`. Installing over an old copy backs up its current contents,
 so uninstalling later restores that copy. For a manual project setup, copy
 the selected profile's `codex/` and `agents/` directories to `.codex/` and
-`.agents/` and merge the instructions into `AGENTS.md` yourself.
+`.agents/` and merge the instructions into `AGENTS.md` yourself. For the optional board,
+copy [templates/board.py](templates/board.py) to the helper path above. The
+checked-in profile copies use Adaptive and default caps. Use setup for other combinations.
 
 ## Measurement and development
 
@@ -233,12 +297,15 @@ python3 scripts/token_usage.py --compare benchmark.json
 python3 scripts/token_usage.py --compare benchmark.json --format json
 ```
 
-The comparison manifest links session IDs to profiles. Provide observed
-completion, test and escalation outcomes or leave them unknown. The script
+The comparison manifest groups session IDs by profile, scale and workflow.
+Provide observed completion, test and escalation outcomes, first-pass compilation
+success, lost build minutes and fixes per cycle or leave them unknown. The script
 reads local session files and does not run tasks or make model calls.
 
 The [registry](profiles/registry.txt) defines menu order, models, efforts
-and caps. Edit it and the [shared templates](templates/) to change defaults.
+and default caps. [The renderer](scripts/orchestration.py) composes the
+[shared templates](templates/) and the selected [workflow](workflows/) in memory.
+Setup and generation share that renderer. Only the default combinations are checked in.
 Keep numeric IDs stable. Each row has nine pipe-separated fields in this order.
 
 ```text
@@ -261,6 +328,7 @@ Unix, PowerShell 7 when present, and Windows PowerShell on Windows.
 
 - [Balanced and Pro](guides/full-orchestration.md) and [Economy and Plus](guides/plus-plan.md)
 - [Fast iteration](guides/fast-iteration.md) and [routine coding](guides/routine-coding.md)
+- [Build Optimized and the investigation board](guides/build-optimized.md)
 - [Complex changes and escalation](guides/complex-repo-work.md)
 - [Token usage and benchmarking](guides/token-usage.md)
 

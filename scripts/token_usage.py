@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from collections import Counter, defaultdict
@@ -244,7 +245,15 @@ OUTCOME_FIELDS = {
     "completed": "completion",
     "tests_passed": "test_pass",
     "escalated": "escalation",
+    "first_pass_compilation_success": "first_pass_compilation_success",
 }
+BUILD_NUMERIC_FIELDS = (
+    "interrupted_build_minutes",
+    "fixes_per_completed_validation_cycle",
+    "validation_cycles_per_resolved_defect",
+)
+SCALES = {"profile", "s1", "s2", "s3"}
+WORKFLOWS = {"fast", "adaptive", "deep-investigation", "build-optimized"}
 
 TOKEN_COMPARISON_FIELDS = (
     "uncached_input_tokens",
@@ -280,14 +289,30 @@ def read_comparison_manifest(path: Path) -> list[dict]:
             raise ValueError(f"{prefix} field 'task' must be a string or null")
         run = {
             "profile": raw["profile"].strip(),
+            "scale": raw.get("scale", "profile"),
+            "workflow": raw.get("workflow", "unspecified"),
             "session_id": raw["session_id"].strip(),
             "task": task,
         }
+        if not isinstance(run["scale"], str) or run["scale"] not in SCALES:
+            raise ValueError(f"{prefix} field 'scale' must be one of: {', '.join(sorted(SCALES))}")
+        if not isinstance(run["workflow"], str) or (run["workflow"] != "unspecified" and run["workflow"] not in WORKFLOWS):
+            raise ValueError(f"{prefix} field 'workflow' must be one of: {', '.join(sorted(WORKFLOWS))}")
         for field in OUTCOME_FIELDS:
             value = raw.get(field)
             if value is not None and not isinstance(value, bool):
                 raise ValueError(f"{prefix} field '{field}' must be true, false, or null")
             # Missing and null outcomes are both explicitly unknown.
+            run[field] = value
+        for field in BUILD_NUMERIC_FIELDS:
+            value = raw.get(field)
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or (isinstance(value, float) and not math.isfinite(value))
+                or value < 0
+            ):
+                raise ValueError(f"{prefix} field '{field}' must be a non-negative number or null")
             run[field] = value
         runs.append(run)
     return runs
@@ -333,6 +358,8 @@ def analyze_session_comparison(
 
     return {
         "profile": manifest_run["profile"],
+        "scale": manifest_run.get("scale", "profile"),
+        "workflow": manifest_run.get("workflow", "unspecified"),
         "task": manifest_run["task"],
         "session_id": root_id,
         "uncached_input_tokens": usage["input_tokens"] - usage["cached_input_tokens"],
@@ -344,7 +371,8 @@ def analyze_session_comparison(
         "wall_time_seconds": wall_time_seconds,
         # Auto-review threads are Codex overhead, not profile-spawned agents.
         "agent_count": sum(1 for t in task_threads if t["id"] != root_id),
-        **{field: manifest_run[field] for field in OUTCOME_FIELDS},
+        **{field: manifest_run.get(field) for field in OUTCOME_FIELDS},
+        **{field: manifest_run.get(field) for field in BUILD_NUMERIC_FIELDS},
     }
 
 
@@ -383,12 +411,13 @@ def build_comparison(manifest_runs: list[dict], sessions: dict, include_guardian
             raise ValueError(f"root rollout for '{root_id}' is missing. Check --date and --sessions-dir")
         analyzed.append(analyze_session_comparison(root_id, threads, manifest_run, include_guardian))
 
-    grouped: dict[str, list[dict]] = {}
+    grouped: dict[tuple[str, str, str], list[dict]] = {}
     for run in analyzed:
-        grouped.setdefault(run["profile"], []).append(run)
+        key = (run["profile"], run["scale"], run["workflow"])
+        grouped.setdefault(key, []).append(run)
 
     profiles = []
-    for label, runs in grouped.items():
+    for (label, scale, workflow), runs in grouped.items():
         measured = [run for run in runs if run["usage_status"] == "complete"]
         partial = [run for run in runs if run["usage_status"] == "partial"]
         token_totals = {
@@ -401,6 +430,8 @@ def build_comparison(manifest_runs: list[dict], sessions: dict, include_guardian
         }
         profiles.append({
             "profile": label,
+            "scale": scale,
+            "workflow": workflow,
             "run_count": len(runs),
             "usage": {
                 "known_runs": len(measured),
@@ -411,9 +442,10 @@ def build_comparison(manifest_runs: list[dict], sessions: dict, include_guardian
             },
             "wall_time_seconds": aggregate_numeric([run["wall_time_seconds"] for run in runs]),
             "agent_count": aggregate_numeric([run["agent_count"] for run in runs]),
-            "outcomes": {
-                OUTCOME_FIELDS[field]: aggregate_outcome(runs, field)
-                for field in OUTCOME_FIELDS
+            "outcomes": {label: aggregate_outcome(runs, field) for field, label in OUTCOME_FIELDS.items()},
+            "build_metrics": {
+                field: aggregate_numeric([run[field] for run in runs])
+                for field in BUILD_NUMERIC_FIELDS
             },
             "runs": runs,
         })
@@ -422,6 +454,7 @@ def build_comparison(manifest_runs: list[dict], sessions: dict, include_guardian
         "metric_sources": {
             "token_and_timing_metrics": "local Codex rollout files",
             "completion_test_and_escalation_metrics": "user-supplied manifest fields",
+            "build_outcome_metrics": "user-supplied manifest fields; omitted or null values remain unknown",
             "unknown_outcomes": "omitted or null manifest values; excluded from rate denominators",
         },
         "include_guardian": include_guardian,
@@ -450,8 +483,8 @@ def render_comparison_markdown(report: dict) -> str:
         "Rollouts supply token and timing metrics. Only known outcomes from the manifest count toward rates.",
         "Token cells show the average and sum across runs with complete usage records.",
         "",
-        "| Profile | Runs | Usage complete / partial / missing | Uncached in (avg / sum) | Cached in (avg / sum) | Output (avg / sum) | Reasoning (avg / sum) | Wall avg | Agents avg | Completion | Tests pass | Escalated |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Profile | Scale | Workflow | Runs | Usage complete / partial / missing | Uncached in (avg / sum) | Cached in (avg / sum) | Output (avg / sum) | Reasoning (avg / sum) | Wall avg | Agents avg | Completion | Tests pass | Escalated |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for profile in report["profiles"]:
         usage = profile["usage"]
@@ -466,17 +499,30 @@ def render_comparison_markdown(report: dict) -> str:
         agents = profile["agent_count"]
         agent_cell = fmt_number(agents["average"])
         lines.append(
-            f"| {md_escape(profile['profile'])} | {profile['run_count']} | {usage['known_runs']} / {usage['partial_runs']} / {usage['unknown_runs']} | "
+            f"| {md_escape(profile['profile'])} | {profile['scale']} | {profile['workflow']} | {profile['run_count']} | {usage['known_runs']} / {usage['partial_runs']} / {usage['unknown_runs']} | "
             + " | ".join(token_cells)
             + f" | {wall_cell} | {agent_cell} | "
             + " | ".join(fmt_outcome(profile["outcomes"][key]) for key in ("completion", "test_pass", "escalation"))
             + " |"
         )
+    lines.extend([
+        "", "### Build outcomes", "",
+        "| Profile | Scale | Workflow | First-pass compile | Interrupted build min (avg) | Fixes / validation cycle (avg) | Cycles / resolved defect (avg) |",
+        "|---|---|---|---:|---:|---:|---:|",
+    ])
+    for profile in report["profiles"]:
+        cells = [md_escape(profile["profile"]), profile["scale"], profile["workflow"],
+                 fmt_outcome(profile["outcomes"]["first_pass_compilation_success"])]
+        for field in BUILD_NUMERIC_FIELDS:
+            metric = profile["build_metrics"][field]
+            cells.append(f"{fmt_number(metric['average'])} ({metric['known_runs']}/{profile['run_count']} known)")
+        lines.append("| " + " | ".join(cells) + " |")
     lines.extend(["", "### Included sessions", ""])
     for profile in report["profiles"]:
         for run in profile["runs"]:
             task = f" — {run['task']}" if run["task"] else ""
-            lines.append(f"- {md_escape(profile['profile'])}: `{run['session_id']}`{md_escape(task)}")
+            lines.append(f"- {md_escape(profile['profile'])} / {profile['scale']} / {profile['workflow']} "
+                         f"`{run['session_id']}`{md_escape(task)}")
     lines.append("")
     lines.append("Agent counts exclude Codex auto-review threads. `-` indicates no known outcome observations.")
     return "\n".join(lines)

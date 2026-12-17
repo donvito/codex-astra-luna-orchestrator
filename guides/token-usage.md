@@ -67,11 +67,17 @@ prompt was run.
     },
     {
       "profile": "balanced",
+      "scale": "profile",
+      "workflow": "fast",
       "task": "invoice-export",
       "session_id": "<balanced-root-session-id>",
       "completed": true,
       "tests_passed": true,
-      "escalated": false
+      "escalated": false,
+      "first_pass_compilation_success": true,
+      "interrupted_build_minutes": 0,
+      "fixes_per_completed_validation_cycle": 1,
+      "validation_cycles_per_resolved_defect": 2
     },
     {
       "profile": "deep-work",
@@ -86,14 +92,30 @@ prompt was run.
 ```
 
 Replace the example IDs with root session IDs from your own rollout files.
-Repeated entries with the same profile label are aggregated. Boolean outcome
-fields are supplied by you. Omitted or `null` means unknown and is excluded
-from that metric's rate denominator. Use `completed` for whether the task met
+Rows are grouped by the combination of `profile`, `scale`, and `workflow`, so
+each configuration is reported separately. `scale` is optional and defaults
+to `profile`. Allowed values are `profile`, `s1`, `s2`, and `s3`. `workflow` is
+optional and defaults to `unspecified`. Allowed values are `fast`, `adaptive`,
+`deep-investigation`, and `build-optimized`. Use the same labels and task mix
+when comparing repeated runs. Existing manifests without these fields retain
+their prior grouping behavior under `profile` / `unspecified`.
+
+Boolean outcome fields are supplied by you. Omitted or `null` means unknown
+and is excluded from that metric's rate denominator. Use `completed` for whether the task met
 its stated acceptance criteria, `tests_passed` for whether the designated test
 checks all passed, and `escalated` for whether a reasoning blocker required
 a higher-effort retry or a stronger model. Routine review does not count as escalation. Set test results to `null` when no
 tests were run or the result is unknown. The script never guesses these
 outcomes from token counts or rollout text.
+
+Build fields are also optional and user-recorded. `first_pass_compilation_success`
+is a true/false/null outcome. `interrupted_build_minutes` records time lost to
+interrupted builds. `fixes_per_completed_validation_cycle` records fixes per
+completed validation cycle. `validation_cycles_per_resolved_defect` records
+cycles per resolved defect. Numeric values must be non-negative. Missing and
+`null` values remain unknown, with known and unknown counts reported separately.
+Record each metric using the same counting rule across all runs. For workflows
+without a build or validation cycle, leave the corresponding fields unknown.
 
 ```bash
 # Markdown comparison
@@ -109,7 +131,8 @@ python3 scripts/token_usage.py --compare benchmark.json --sessions-dir /data/cod
 The comparison reports measured uncached input, cached input, output, and
 reasoning tokens as average per complete run and sum across complete runs. It
 also reports average wall time and child-agent count, plus user-supplied
-completion, test-pass, and escalation rates. If a rollout thread is missing
+completion, test-pass, escalation, and first-pass compilation rates. Build
+numeric metrics include known-run averages and known/unknown counts. If a rollout thread is missing
 usage records, the run is marked partial and excluded from token averages and
 sums. The JSON identifies the missing thread IDs. Missing all usage records is
 reported separately. Timing with incomplete timestamps is unknown. Outcome
@@ -121,13 +144,12 @@ rate.
 For useful comparisons, use the same repository, prompt, and acceptance checks
 for every profile. Include a few task types (for example, a localized fix, a
 multi-file change, and a cross-component bug), and repeat each profile/task
-combination two or three times. Use the `task` field to label each prompt. The
-CLI aggregates by profile label across all rows in a manifest, so compare the
-same task mix for every profile, or make a separate manifest per task.
+combination two or three times. Use the `task` field to label each prompt. Compare the same task mix for every combination of profile, scale and workflow,
+or make a separate manifest per task.
 
 Use the [profile table](../README.md#pick-a-profile) to choose configurations.
 Check the observed context transitions using `--root` and record overrides in your
-profile label. The script groups by the label you assign.
+profile label. The script uses the labels you assign.
 
 ## Reading results
 

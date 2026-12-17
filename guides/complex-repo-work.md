@@ -2,7 +2,9 @@
 
 Select **Performance** (9) for Astra 6.3 at high effort, Luna 6 at max and
 up to four subagents. **Deep Work** (10) raises the Astra lead and reviewer
-to max and allows up to six concurrent subagents. The cap is a ceiling.
+to max and allows up to six concurrent subagents. These are profile defaults. Set `--scale s1` to keep either profile
+within four subagents. Select [Build Optimized](build-optimized.md) for expensive
+validation or `--workflow deep-investigation` for a multi-round diagnosis.
 
 For a cross-service regression, start with an observable failing case.
 Assign separate explorers to independent paths, decide on one fix, and

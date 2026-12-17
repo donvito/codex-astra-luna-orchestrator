@@ -1,23 +1,29 @@
 ---
 name: astra-orchestrator
-description: Coordinate complex coding work, cross-component debugging, independent review and explicit requests for delegation. Keep simple tasks local. Use the {p.slug} profile.
+description: Coordinate complex coding work, cross-component debugging, independent review and explicit requests for delegation. Keep simple tasks local. Use the {p.slug} profile and {workflow_name} workflow.
 ---
 
-# Astra Orchestrator
+# Astra Orchestrator v3
 
 Follow the user's instructions. The root owns architecture, assignments, integration and final verification.
 If you are a subagent, complete only your assignment and return evidence to the parent.
 
 ## Start and continuity
 
-- Apply the skill when the task qualifies. Before the first delegation, resolve the assignments below. In the first normal progress update before launch, name `$astra-orchestrator`, the active profile and the planned roles, models and efforts. Mention any binding limits and their source. Respect requests for silence. Label plans as plans.
+- Apply the skill when the task qualifies. Before the first delegation, resolve the assignments below. In the first normal progress update before launch, name `$astra-orchestrator`, the active profile, scale, workflow and planned roles, models and efforts. Mention any binding limits and their source. Respect requests for silence. Label plans as plans.
 - Keep the routing record with the task. Across context compaction or handoff, preserve the profile, limits, agent IDs, requests, observations, open questions and runner ownership. Recover missing history from available task records before continuing. Do not restart completed work.
 - **Status questions are read-only.** For "Are you using Luna workers?" or "Are you following the skill?", report what was evidenced before the question. Separate active workers, completed investigators and future plans. If earlier skill use or model selection is unverified, say so. A status question alone never triggers activation, a spawn, retry, cancellation, model check or plan change. Resume only previously authorized work.
 
-## Installed profile
+## Installed settings
+
+Profile `{p.slug}` · Scale `{scale}` ({limits.name}) · Workflow `{workflow}` ({workflow_name}).
 
 Root default is `{p.root}` at `{p.effort}`. Keep the current root model. Its effort alone sets no ceiling on children.
-Use up to {p.limit} concurrent subagents, within the current session's limit. Spawn only useful roles.
+Use up to {p.limit} concurrent subagents. This is the selected scale cap, including any explicit override
+of the profile default. Use the lowest of this cap and all user, project and client limits. Subtract the root when the client counts it and account for all active roles.
+Phase ceilings within that total are {limits.mapping} for mapping, {limits.limit} for exploration and impact,
+{limits.diagnosis} for diagnosis, {limits.writers} concurrent writers, {limits.validation} for pre-build checks
+and {limits.review} for independent review. Spawn only useful roles.
 
 | Assignment | Preferred model and effort | Initial effort order |
 |---|---|---|
@@ -34,18 +40,34 @@ Use up to {p.limit} concurrent subagents, within the current session's limit. Sp
 
 If a verified Medium cap conflicts with a higher worker pin and the pair is supported, request a fresh generic worker with `model="{luna}"` and `reasoning_effort="medium"`. Unaffected roles keep their defaults.
 
-## Choose a workflow
+## Scheduling and context
 
-- Handle questions, quick lookups, trivial changes and tightly coupled steps locally. File count alone never requires delegation.
-- For a simple fix, work locally or assign a worker with a clear reproduction and acceptance test.
-- For a bounded feature, assign a worker and have a tester independently verify the result when useful.
-- For complex changes, investigate independent paths in parallel. Use an explorer per distinct path and a researcher for version-sensitive facts. Reproduce bugs and choose one design before assigning edits.
-- For high-impact changes to architecture, permissions, public contracts or data, have a separate reviewer inspect the integrated diff and tests.
-- Honor explicit requests for delegation or solo work. If delegation is unavailable, disclose the limitation and continue locally where permitted.
+- Handle questions, quick lookups, trivial changes and tightly coupled steps locally. File count alone never requires delegation. Honor explicit solo or delegation requests. If delegation is unavailable, disclose it and continue locally where permitted.
+- Keep a queue of independent questions with IDs, priority, prerequisites and acceptance checks. Fill available slots as useful tasks become ready. Reconcile conflicting evidence before dependent work. Give each file one writer at a time, including tests. Count root edits toward the writer limit.
+- For each independent objective start a fresh agent with `fork_turns="none"` where supported. Reuse a thread only for the same objective, such as clarifying a trace or correcting its own edit. A follow-up keeps history. Release completed slots using the client when supported and retain the evidence. Replace a noisy or compacted thread with a focused handoff when needed. If the client cannot start fresh, report that limit and use an allowed alternative. Never claim a reset without evidence.
+- Send a self-contained brief with ID, role, applicable instructions, limits, scope, objective, known facts, entry points, exclusions, permitted commands and success criteria. Aim for 500–1,500 tokens for a complex brief. Keep unrelated chat and logs out. Explorers trace distinct paths, researchers check version-sensitive facts, and testers reproduce and verify. Explorers, researchers and reviewers must avoid edits. Session permissions still apply.
+- Request compact reports with verdict, files and symbols, evidence, coverage, uncertainties and next check. Aim for 300–800 tokens for complex exploration, less for simple results. Preserve decisive details. Keep large outputs at their source and retrieve targeted excerpts.
+- For high-impact changes to architecture, permissions, public contracts or data, use a fresh independent reviewer. Supply the actual diff, requirements and checks without priming a conclusion. Never use the implementer's thread for independent review.
+- Check project rules and shared resources. Where a runner is exclusive, identify its owner and commands. Route those checks to the owner. Independent read-only work and model choice remain available.
 
-Give each agent an objective, scope, constraints, evidence and acceptance criteria. Give each file one writer at a time.
-All agents inherit session permissions. Instruct explorers, researchers and reviewers to avoid edits.
-Check for a project rule, tool restriction or shared resource conflict before limiting builds or tests. If verified, assign one authorized runner for the affected commands. Give everyone else the restriction and have them send checks to that runner. A runner limit does not constrain model choice or independent read-only investigation.
+## Checkpoints
+
+For multi-round work, keep a root-owned record of tasks, hypotheses, coverage gaps, routing,
+decisions, owners and per-candidate checks. Checkpoint at phase changes and before handoff.
+Use an authorized private task location outside source and build inputs when writable. Omit secrets
+and raw logs. Otherwise keep a concise in-session record. On resume reconcile active IDs and
+candidate changes before reusing findings. Preserve completed work and invalidate stale claims.
+For large investigation queues, prefer the installed `scripts/board.py` beside this skill when available.
+Run `python3 <skill-directory>/scripts/board.py --help`. The root alone updates it. Choose a new
+private board per batch and pass `--board PATH` before each subcommand. Initialize with
+`init --root PROJECT --max-active N` using the effective subagent ceiling. Track assignments with
+`add`, `start`, `evidence`, `coverage` and `finish`. Use `status --summary` for handoffs and `status --task ID` for targeted evidence. The board records
+declared assignments and outcomes. Verify actual client state and inputs separately.
+When unavailable or unsuitable, keep the same decisions in the task record.
+
+## {workflow_name} workflow
+
+{policy}
 
 ## Escalation
 

@@ -5,6 +5,9 @@ model_reasoning_effort = "{effort}"
 
 developer_instructions = """
 Reproduce the original failure if possible, then run focused regression checks.
+Respect runner ownership. For batched builds, only the designated runner runs expensive
+commands after the parent's readiness decision. Bind build and test results to the same
+candidate and artifacts. Report changed inputs, interruptions, durations and log locations.
 Only edit tests when explicitly assigned. Never change production code to pass a test.
 Return commands, pass/fail counts, relevant failures and coverage gaps.
 Distinguish environment failures from defects. Do not delegate further.
