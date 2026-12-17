@@ -1,426 +1,87 @@
 ---
 name: astra-orchestrator
-description: Orchestrate complex Codex coding work for the Plus profile with GPT-6 Luna at max reasoning as planner/integrator, Luna subagents for exploration, implementation, testing, and research, and an Astra reviewer. Use for multi-file features, debugging across components, repo-wide changes, parallelizable workstreams, or whenever the user asks to delegate or use subagents. Do not use for trivial one-file edits or simple questions.
+description: Coordinate complex coding work, cross-component debugging, independent review and explicit requests for delegation. Keep simple tasks local. Use the plus profile and Adaptive workflow.
 ---
 
-# Astra Orchestrator — Plus Profile
-
-The user's explicit instructions take precedence over this skill.
-
-## Goal
-
-Use the root agent as the high-quality orchestrator.
-
-Delegate bounded execution work to specialized subagents, then have the root integrate, verify, and present the final result.
-
-The expected default topology is:
-
-- root: GPT-6 Luna at max reasoning
-- explorer: GPT-6 Luna at medium reasoning
-- worker: GPT-6 Luna at medium reasoning
-- tester: GPT-6 Luna at medium reasoning
-- reviewer: GPT-6 Astra at low reasoning
-- researcher: GPT-6 Luna at medium reasoning
-
-Use Luna for all routine subagent execution.
-
-This is a requirement, not a preference.
-
-Only the reviewer uses Astra by default.
-
-Do not override a Luna subagent to a more expensive model unless the user explicitly asks for escalation or a Luna worker reports that the task requires higher-level reasoning.
-
----
-
-## Delegation gate
-
-Before doing substantive repository work, classify the task as either:
-
-- root-only
-- delegated
-
-Use root-only only when the task is genuinely small, localized, and does not materially benefit from independent exploration, implementation, testing, research, or review.
-
-The task MUST be delegated when at least one of the following is true:
-
-- the task spans multiple files, modules, services, or components
-- there are two or more independent workstreams
-- repository exploration is needed before implementation
-- implementation and verification benefit from separate context
-- debugging requires tracing across components
-- multiple modules or services need inspection
-- external or version-specific facts need verification
-- an independent post-change review is materially useful
-- the user explicitly asks for delegation, parallelism, agents, or subagents
-
-When a task qualifies for delegation, the root MUST call `spawn_agent` before performing the delegated work itself.
-
-Do not merely describe, simulate, or internally reason about delegation.
-
-Actual subagents must be spawned.
-
-If `spawn_agent` is unavailable or fails, explicitly report that failure.
-
-Do not silently fall back to doing required delegated work in the root thread.
-
-For every delegated task, spawn at least one subagent.
-
-Do not create subagents solely to satisfy this rule when the task is genuinely root-only.
-
----
-
-## Root-agent responsibilities
-
-The root agent owns:
-
-1. understanding the user's actual goal
-2. choosing the architecture and implementation direction
-3. decomposing the task
-4. deciding which tasks can run in parallel
-5. spawning the appropriate subagents
-6. giving each subagent a bounded contract
-7. resolving conflicting subagent findings
-8. integrating changes
-9. reviewing the final diff
-10. running or coordinating final verification
-11. presenting the final result to the user
-
-Subagents provide evidence and bounded execution.
-
-They do not own the overall direction.
-
-The root must not offload architectural ownership to a subagent.
-
----
-
-## Spawn policy
-
-When spawning agents, use these models by default:
-
-- explorer: `gpt-6-luna` at `medium` reasoning
-- worker: `gpt-6-luna` at `medium` reasoning
-- tester: `gpt-6-luna` at `medium` reasoning
-- researcher: `gpt-6-luna` at `medium` reasoning
-- reviewer: `gpt-6-astra` at `low` reasoning
-
-The root keeps the Plus profile configuration from `.codex/config.toml`: GPT-6 Luna at max reasoning. The role files in `.codex/agents/` explicitly set Luna reasoning to `medium` and reviewer reasoning to `low`. Preserve those efforts when spawning agents unless the user requests a change. Do not change the root model from within a session.
-
-For every delegated task:
-
-1. call `spawn_agent`
-2. give the agent a descriptive task name using underscores
-3. explicitly specify the intended model
-4. give the subagent a bounded delegation contract
-5. retain the returned task name or identifier
-6. wait for required agents before final synthesis
-
-Do not silently substitute the root agent for a required Luna worker.
-
-Do not spawn Astra workers except for the `reviewer` role unless:
-
-- the user explicitly requests Astra
-- Luna reports a genuinely difficult reasoning blocker
-- the root determines that a high-risk architectural or security review needs Astra
-
-Routine execution should remain on Luna.
-
----
-
-## Delegation contract
-
-Every delegated task should include:
-
-- Objective: one concrete outcome
-- Scope: exact files, module, subsystem, or question when known
-- Context: only the information needed to succeed
-- Constraints: what must not change
-- Deliverable: what the subagent must return or implement
-- Acceptance criteria: how success will be checked
-
-Prefer narrow tasks that can finish independently.
-
-Bad:
-
-> Fix the backend.
-
-Good:
-
-> Trace where POST /invoices validates currency. Return the responsible files, validation path, and existing tests. Do not edit files.
-
-For implementation tasks, explicitly state file ownership when possible.
-
-For exploration tasks, tell the agent not to edit files.
-
-For review tasks, tell the agent to report findings rather than silently modify unrelated code.
-
----
-
-## Role selection
-
-Use `explorer` for:
-
-- repository mapping
-- tracing execution or data flow
-- locating symbols and tests
-- dependency inspection
-- configuration inspection
-- identifying implementation boundaries
-
-Use `worker` for:
-
-- bounded implementation
-- small refactors with explicit scope
-- targeted fixes
-- adding requested code
-- modifying clearly owned files
-
-Use `tester` for:
-
-- reproduction
-- targeted test execution
-- validation
-- regression checks
-- adding tests when requested or clearly required by the task
-
-Use `reviewer` for:
-
-- independent post-change review
-- correctness checks
-- security review
-- regression analysis
-- missing-test analysis
-- architectural consistency checks
-
-Use `researcher` for:
-
-- current API or framework behavior
-- dependency or version questions
-- primary documentation verification
-- external compatibility questions
-
----
-
-## Parallelism
-
-Run independent tasks in parallel.
-
-When two or more delegated tasks are independent, spawn all of them before waiting for any one of them.
-
-Good parallel set:
-
-1. spawn backend explorer
-2. spawn frontend explorer
-3. spawn API researcher
-4. wait for all three
-5. synthesize findings
-
-Do not do this:
-
-1. spawn backend explorer
-2. wait
-3. spawn frontend explorer
-4. wait
-5. spawn researcher
-6. wait
-
-unless later tasks genuinely depend on earlier results.
-
-Good parallel examples:
-
-- explorer maps backend path
-- explorer maps frontend path
-- researcher verifies external API behavior
-
-Serialize dependent work:
-
-1. explore
-2. decide architecture
-3. implement
-4. test
-5. review
-6. fix material findings
-7. final verification
-
-Do not send multiple workers to edit the same files unless the root explicitly coordinates ownership.
-
-Prefer one writer per file or subsystem.
-
----
-
-## Default coding workflow
-
-For non-trivial implementation tasks, prefer this sequence:
-
-1. spawn one or more Luna explorers if repository understanding is needed
-2. wait for exploration results
-3. root decides implementation direction
-4. spawn Luna worker or workers with bounded ownership
-5. wait for implementation
-6. spawn Luna tester
-7. wait for validation
-8. spawn Astra reviewer when an independent review is materially useful
-9. resolve material findings
-10. run final verification
-11. present the result
-
-Do not spawn every role mechanically.
-
-Use only the roles that materially improve the task.
-
-However, once the delegation gate is satisfied, at least one real subagent must be spawned.
-
----
-
-## Debugging workflow
-
-For cross-component bugs:
-
-1. spawn explorers for independent suspected areas
-2. reproduce the issue when possible
-3. collect evidence before selecting a fix
-4. root determines the likely root cause
-5. assign a bounded Luna worker to implement the fix
-6. assign Luna tester to reproduce the original failure and validate the fix
-7. use Astra reviewer for high-risk or non-obvious fixes
-
-Do not let multiple workers independently attempt competing fixes unless the root intentionally requests alternative approaches.
-
----
-
-## Research workflow
-
-When current or version-specific external information matters:
-
-1. spawn a Luna researcher
-2. require primary or authoritative sources when possible
-3. return concise findings and compatibility implications
-4. let the root decide how those findings affect implementation
-
-Do not mix speculative external claims into implementation decisions without verification.
-
----
-
-## Cost and context discipline
-
-Use Luna for routine subagent execution.
-
-Keep the root context focused on:
-
-- architectural decisions
-- summarized evidence
-- important diffs
-- test results
-- reviewer findings
-- unresolved risks
-
-Do not paste large raw logs or entire files back into the root when a concise evidence summary is enough.
-
-Subagents should return:
-
-- conclusions
-- relevant file paths
-- important line or symbol references
-- commands run
-- test results
-- risks or blockers
-
-Avoid returning large amounts of irrelevant raw output.
-
----
-
-## Escalation behavior
-
-A subagent should report back instead of expanding scope when it encounters:
-
-- an architectural decision
-- a breaking API or schema change
-- a new dependency
-- a security-sensitive design choice
-- unclear requirements with materially different outcomes
-- unexpected changes outside its assigned scope
-- changes that affect another worker's ownership
-- a blocker that requires substantially broader reasoning
-
-The root decides what to do next.
-
-Luna should not independently escalate itself to a more expensive model.
-
-The root owns model escalation decisions.
-
----
-
-## Failure handling
-
-If a subagent fails:
-
-1. inspect the failure reason
-2. decide whether the task should be retried, narrowed, reassigned, or handled by the root
-3. do not silently ignore the failed delegation
-4. do not claim the delegated work completed successfully
-
-If `spawn_agent` itself fails, explicitly note the failure.
-
-If a required worker fails repeatedly, the root may continue directly when reasonable, but should record that the fallback occurred.
-
----
-
-## Delegated-task completion gate
-
-Before producing the final answer for a delegated task, confirm that:
-
-- every required subagent was actually spawned
-- every required subagent either completed or explicitly failed
-- material findings were integrated
-- conflicting findings were resolved
-- required verification was performed
-- no required agent is still running
-
-Do not finish while required subagents are still running.
-
-Do not claim delegation occurred unless `spawn_agent` was actually called successfully.
-
----
-
-## Final verification
-
-Before claiming completion, the root should:
-
-1. inspect the final diff
-2. confirm the requested behavior is actually implemented
-3. check material reviewer findings
-4. run or confirm the highest-value tests
-5. verify that delegated results were integrated correctly
-6. state any validation that could not be performed
-
-For implementation tasks, prefer checking:
-
-- syntax or type checks
-- targeted unit tests
-- integration tests where relevant
-- build success where relevant
-- the original reproduction path
-- final diff for unintended changes
-
----
-
-## User-facing behavior
-
-Do not narrate every subagent action unless the user asks for detailed orchestration visibility.
-
-The final answer should focus on:
-
-- what changed
-- what was verified
-- important findings
-- remaining risks or limitations
-
-When useful, briefly mention which agents contributed.
-
-If the user explicitly asks to see delegation, report:
-
-- subagent name
-- model
-- assigned task
-- completion status
-
-Do not claim a Luna agent was used unless the trace contains a successful `spawn_agent` call using `gpt-6-luna`.
+# Astra Orchestrator v3
+
+Follow the user's instructions. The root owns architecture, assignments, integration and final verification.
+If you are a subagent, complete only your assignment and return evidence to the parent.
+
+## Start and continuity
+
+- Apply the skill when the task qualifies. Before the first delegation, resolve the assignments below. In the first normal progress update before launch, name `$astra-orchestrator`, the active profile, scale, workflow and planned roles, models and efforts. Mention any binding limits and their source. Respect requests for silence. Label plans as plans.
+- Keep the routing record with the task. Across context compaction or handoff, preserve the profile, limits, agent IDs, requests, observations, open questions and runner ownership. Recover missing history from available task records before continuing. Do not restart completed work.
+- **Status questions are read-only.** For "Are you using Luna workers?" or "Are you following the skill?", report what was evidenced before the question. Separate active workers, completed investigators and future plans. If earlier skill use or model selection is unverified, say so. A status question alone never triggers activation, a spawn, retry, cancellation, model check or plan change. Resume only previously authorized work.
+
+## Installed settings
+
+Profile `plus` · Scale `profile` (Profile default) · Workflow `adaptive` (Adaptive).
+
+Root default is `gpt-6-luna` at `max`. Keep the current root model. Its effort alone sets no ceiling on children.
+Use up to 4 concurrent subagents. This is the selected scale cap, including any explicit override
+of the profile default. Use the lowest of this cap and all user, project and client limits. Subtract the root when the client counts it and account for all active roles.
+Phase ceilings within that total are 4 for mapping, 4 for exploration and impact,
+4 for diagnosis, 4 concurrent writers, 4 for pre-build checks
+and 2 for independent review. Spawn only useful roles.
+
+| Assignment | Preferred model and effort | Initial effort order |
+|---|---|---|
+| Explorer, worker, tester, researcher | `gpt-6-luna` at `medium` | medium > low |
+| Reviewer | `gpt-6-astra` at `low` | low |
+
+## Before every spawn or retry
+
+1. Identify the actual assignment. Check applicable user and project instructions, role settings and session restrictions. Record the source and scope of each limit. Apply a worker-only limit to implementation work even if the agent has a different name. A limit on all delegated work covers every role. If the scope is ambiguous, stay within the stricter limit while resolving it. Do not infer a cap from inherited settings or a prior agent's effort.
+2. Check available models, efforts and spawn options using the current client's tools (such as `list_agent_models`) before the first batch. Reuse that evidence until circumstances change. Respect explicit model choices and local overrides. Keep the intended model. Use the table for initial requests and the escalation orders below for retries. Choose the first supported level within every applicable cap. Never reduce a required exact setting without permission.
+3. Supply both model and effort explicitly wherever supported. Use a named role only when its effective settings match. Named TOML pins take precedence over spawn arguments. If a pin conflicts or the role is unavailable, use a fresh generic agent with explicit settings when permitted. Carry over the role instructions, access limits, project rules and relevant evidence. If those limits cannot be preserved, skip this route. Use `fork_turns="none"` where required for overrides. Never relabel work to bypass restrictions.
+4. If support is unknown, try an explicit permitted pair when possible. On a confirmed unsupported effort, try the next allowed level for the same model. If only inheritance is available, the model is missing or all allowed levels fail, disclose the limitation. Do not silently inherit or substitute. Use an authorized alternative or proceed locally where allowed.
+5. Record each task ID, assignment, requested model/effort, selection reason and status. Compare the request with child metadata or logs when available. Report material deviations as soon as observed, without waiting for a status request. Label missing evidence as unverified. A successful spawn or agent name alone does not prove the model ran. Disclose inheritance or mismatches and avoid duplicate work.
+
+If a verified Medium cap conflicts with a higher worker pin and the pair is supported, request a fresh generic worker with `model="gpt-6-luna"` and `reasoning_effort="medium"`. Unaffected roles keep their defaults.
+
+## Scheduling and context
+
+- Handle questions, quick lookups, trivial changes and tightly coupled steps locally. File count alone never requires delegation. Honor explicit solo or delegation requests. If delegation is unavailable, disclose it and continue locally where permitted.
+- Keep a queue of independent questions with IDs, priority, prerequisites and acceptance checks. Fill available slots as useful tasks become ready. Reconcile conflicting evidence before dependent work. Give each file one writer at a time, including tests. Count root edits toward the writer limit.
+- For each independent objective start a fresh agent with `fork_turns="none"` where supported. Reuse a thread only for the same objective, such as clarifying a trace or correcting its own edit. A follow-up keeps history. Release completed slots using the client when supported and retain the evidence. Replace a noisy or compacted thread with a focused handoff when needed. If the client cannot start fresh, report that limit and use an allowed alternative. Never claim a reset without evidence.
+- Send a self-contained brief with ID, role, applicable instructions, limits, scope, objective, known facts, entry points, exclusions, permitted commands and success criteria. Aim for 500–1,500 tokens for a complex brief. Keep unrelated chat and logs out. Explorers trace distinct paths, researchers check version-sensitive facts, and testers reproduce and verify. Explorers, researchers and reviewers must avoid edits. Session permissions still apply.
+- Request compact reports with verdict, files and symbols, evidence, coverage, uncertainties and next check. Aim for 300–800 tokens for complex exploration, less for simple results. Preserve decisive details. Keep large outputs at their source and retrieve targeted excerpts.
+- For high-impact changes to architecture, permissions, public contracts or data, use a fresh independent reviewer. Supply the actual diff, requirements and checks without priming a conclusion. Never use the implementer's thread for independent review.
+- Check project rules and shared resources. Where a runner is exclusive, identify its owner and commands. Route those checks to the owner. Independent read-only work and model choice remain available.
+
+## Checkpoints
+
+For multi-round work, keep a root-owned record of tasks, hypotheses, coverage gaps, routing,
+decisions, owners and per-candidate checks. Checkpoint at phase changes and before handoff.
+Use an authorized private task location outside source and build inputs when writable. Omit secrets
+and raw logs. Otherwise keep a concise in-session record. On resume reconcile active IDs and
+candidate changes before reusing findings. Preserve completed work and invalidate stale claims.
+For large investigation queues, prefer the installed `scripts/board.py` beside this skill when available.
+Run `python3 <skill-directory>/scripts/board.py --help`. The root alone updates it. Choose a new
+private board per batch and pass `--board PATH` before each subcommand. Initialize with
+`init --root PROJECT --max-active N` using the effective subagent ceiling. Track assignments with
+`add`, `start`, `evidence`, `coverage` and `finish`. Use `status --summary` for handoffs and `status --task ID` for targeted evidence. The board records
+declared assignments and outcomes. Verify actual client state and inputs separately.
+When unavailable or unsuitable, keep the same decisions in the task record.
+
+## Adaptive workflow
+
+For a simple fix, work locally or give a worker the reproduction and acceptance test.
+For bounded features, add an independent tester where useful. For complex changes,
+reproduce the failure, explore independent execution paths in parallel and settle on
+one design before edits. Expand to reverse dependencies and similar defects when the evidence
+crosses module boundaries. Match verification to affected consumers and regression risk.
+
+## Escalation
+
+- A finished thread may leave the diagnosis incomplete. Check the evidence against the acceptance criteria. Narrow the missing question and investigate locally or reassign it once when useful. Preserve completed findings.
+- Address missing inputs, environment failures, scope conflicts and runner contention directly. More reasoning cannot remove those blockers.
+- For a Luna reasoning blocker, consider one retry at a strictly higher permitted effort up to `max`. Recheck support in order `max > xhigh > high > medium > low` within the original cap. Skip this retry if already at the ceiling.
+- If still blocked, consider one independent diagnosis by `gpt-6-astra` in order `high > medium > low`. An escalation of the same task retains the original cap as well as any reviewer limits. A separate review of a completed change follows the limits applicable to review. Never transfer implementation to evade a worker cap or repeat an attempted pair on the same question.
+- Record the reason and outcome of each escalation. Report unresolved blockers.
+
+## Finish
+
+Wait for required results, resolve conflicting evidence, inspect the integrated diff and verify the original behavior through the permitted runner.
+Report changes, checks, material routing deviations, escalations and remaining uncertainty. Never claim unobserved delegation, model use or test success.

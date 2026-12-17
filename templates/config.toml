@@ -1,0 +1,11 @@
+# Project defaults for {p.slug}. Subagents inherit session permissions.
+model = "{p.root}"
+model_reasoning_effort = "{p.effort}"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = {p.limit}
+default_subagent_model = "{luna}"
+default_subagent_reasoning_effort = "{p.luna_effort}"

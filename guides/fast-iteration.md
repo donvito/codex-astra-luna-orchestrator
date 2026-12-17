@@ -1,21 +1,11 @@
-# Fast Iteration
+# Fast iteration
 
-Choose this preset when latency matters and you want Astra to orchestrate
-quickly with Luna subagents.
+Start with **Balanced** (8) for an Astra 6.3 lead or **Sol** (11) for a Sol
+6.2 lead. Keep quick edits local. For latency-sensitive work, compare a
+short series of identical tasks using the [benchmark guide](token-usage.md).
 
-Start with the [Pro profile](full-orchestration.md). This optional root
-preset keeps Astra `medium`; the installed Luna roles remain at `max` and
-the Astra reviewer at `low`. For a Luna root, use the [Plus profile](plus-plan.md).
-
-Add or merge this into:
-
-`~/.codex/config.toml`
-
-```toml
-model = "gpt-6-astra"
-model_reasoning_effort = "medium"
-service_tier = "fast"
-```
-
-If your Codex version does not support `service_tier`, remove that line and
-keep the model and reasoning settings.
+If your client and root model support Fast mode, you can opt in by setting
+`service_tier = "fast"` at the top level of the active `.codex/config.toml`
+before `[agents]`. The session controls the service tier for subagents.
+Check plan terms and model support before enabling it. Remove the override
+to return to your normal service tier.

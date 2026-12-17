@@ -1,41 +1,13 @@
-# Plus Plan
+# Economy and Plus
 
-Choose this profile for a Luna root at `max` reasoning and Luna execution
-subagents at `medium` reasoning, with an Astra reviewer at `low`.
+Select **Economy** (7) for a Luna 6 lead at high effort, Luna execution at
+medium, and an Astra 6.3 reviewer at medium. Its cap is two subagents.
 
-The installers (`setup.sh`, `setup.ps1`) ask which profile to install and use this
-configuration when you select `Plus`. Setup copies
-`profiles/plus/codex/` to `.codex/` and `profiles/plus/agents/` to `.agents/`
-without rewriting configuration. For manual installation, copy those folders
-and the repository's `AGENTS.md` to the target.
+The older **Plus** (2) profile keeps Luna at max for the lead and medium for
+execution with a GPT-6 Astra reviewer at low. Choice 4 limits this to two
+subagents. Profile names do not establish subscription eligibility.
 
-For a global setup, merge `profiles/plus/codex/config.toml` into:
-
-`~/.codex/config.toml`
-
-```toml
-# Root
-model = "gpt-6-luna"
-model_reasoning_effort = "max"
-
-[agents]
-enabled = true
-max_concurrent_threads_per_session = 4
-default_subagent_model = "gpt-6-luna"
-default_subagent_reasoning_effort = "medium"
-```
-
-Subagents keep their pinned models from `.codex/agents/*.toml`. Explorer,
-worker, tester, and researcher explicitly set `model = "gpt-6-luna"` and
-`model_reasoning_effort = "medium"`. The reviewer stays on GPT-6 Astra
-on the Plus plan too: it is a single, read-only, `low`-effort thread, and it
-gives you an independent review by a different model than the one that
-planned and wrote the change. If you want the whole session on Luna, change
-`model` in `.codex/agents/reviewer.toml` as well.
-
-See `token-usage.md` for how to measure the difference on your own tasks.
-
-For global installation, also copy `profiles/plus/codex/agents/` to
-`~/.codex/agents/` and `profiles/plus/agents/skills/astra-orchestrator/` to
-`~/.agents/skills/astra-orchestrator/`. Use the skill from the same profile
-as the configuration so its model and reasoning instructions match.
+Use [setup](../README.md#quick-start) and check the models available to your
+account. For manual installation use the same profile's configuration, role
+files and skill together. See [personal defaults](../README.md#files-and-backups)
+and [benchmarking](token-usage.md).

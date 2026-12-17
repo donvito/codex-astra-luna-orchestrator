@@ -1,22 +1,12 @@
-# Routine Coding
+# Routine coding
 
-Choose this preset for predictable, routine coding tasks where lower cost and
-faster orchestration are preferred.
+For predictable edits, try **Economy** (7) with a two-agent cap. The root
+can handle localized fixes directly. Ask for one worker if a small task has
+an independent implementation step, and involve a tester where a separate
+reproduction would improve confidence.
 
-This is an optional root override for the [Plus profile](plus-plan.md),
-lowering its Luna root from `max` to `medium`. The installed Luna subagents
-remain at `medium` and the Astra reviewer at `low`. If you adopt this override,
-update the installed skill's root-reasoning wording to match.
-
-Add or merge this into:
-
-`~/.codex/config.toml`
-
-```toml
-model = "gpt-6-luna"
-model_reasoning_effort = "medium"
-service_tier = "fast"
-```
-
-If your Codex version does not support `service_tier`, remove that line and
-keep the model and reasoning settings.
+For a lower-effort Luna root, change the top-level `model_reasoning_effort`
+to `"medium"` in your project's `.codex/config.toml`. Leave the installed
+skill file unchanged. Updates to the same profile preserve the local effort.
+Named roles keep their own reasoning levels.
+See [Economy and Plus](plus-plan.md) for the unmodified profiles.
