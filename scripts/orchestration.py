@@ -40,14 +40,25 @@ WORKFLOWS = {
 }
 
 
-def resolve_scale(profile, key):
+def resolve_scale(profile, key, local_limit=None):
     if key == "profile":
         # Preserve v2's 2/4/6 caps, including when switching model profiles.
         limit = int(profile.limit)
-        return Scale("Profile default", limit, min(4, limit), limit, limit, min(2, limit))
-    if key not in SCALES:
+        scale = Scale("Profile default", limit, min(4, limit), limit, limit, min(2, limit))
+    elif key in SCALES:
+        scale = SCALES[key]
+    else:
         raise ValueError(f"Unknown scale {key!r}")
-    return SCALES[key]
+    if local_limit is None:
+        return scale
+    return Scale(
+        f"{scale.name}, local cap",
+        local_limit,
+        min(scale.mapping, local_limit),
+        min(scale.diagnosis, local_limit),
+        min(scale.validation, local_limit),
+        min(scale.review, local_limit),
+    )
 
 
 def workflow_text(key):
@@ -57,8 +68,8 @@ def workflow_text(key):
     return "\n\n".join((ROOT / f"workflows/{part}.md").read_text(encoding="utf-8").strip() for part in parts)
 
 
-def render_components(profile, scale="profile", workflow="adaptive"):
-    limits = resolve_scale(profile, scale)
+def render_components(profile, scale="profile", workflow="adaptive", *, local_limit=None):
+    limits = resolve_scale(profile, scale, local_limit)
     p = replace(profile, limit=str(limits.limit))
     common = {"p": p, "luna": LUNA}
     result = {

@@ -9,6 +9,7 @@ ROOT_EFFORT = "model_reasoning_effort"
 ROOT_KEYS = ("model", ROOT_EFFORT)
 PERMISSIONS = ("approval_policy", "sandbox_mode")
 LIMIT = "max_concurrent_threads_per_session"
+LEGACY_LIMIT = "max_threads"
 AGENT_KEYS = ("enabled", LIMIT, "default_subagent_model", "default_subagent_reasoning_effort")
 MISSING = object()
 ASSIGN = re.compile(r"^([ \t]*([\w-]+)[ \t]*=[ \t]*)")
@@ -20,9 +21,18 @@ def parse(data):
     agents = doc.get("agents", {})
     if not isinstance(agents, dict):
         raise ValueError("Expected an [agents] table")
-    if LIMIT in agents and "max_threads" in agents:
+    if LIMIT in agents and LEGACY_LIMIT in agents:
         raise ValueError(f"Both agents.{LIMIT} and agents.max_threads are set")
     return doc
+
+
+def thread_limit(doc):
+    agents = doc.get("agents", {})
+    return agents.get(LIMIT, agents.get(LEGACY_LIMIT))
+
+
+def valid_limit(value):
+    return type(value) is int and value > 0  # TOML booleans are not thread counts.
 
 
 def settings(doc, include_permissions):
@@ -30,7 +40,7 @@ def settings(doc, include_permissions):
     result = {("", key): doc.get(key, MISSING) for key in root}
     agents = doc.get("agents", {})
     for name in AGENT_KEYS:
-        key = "max_threads" if name == LIMIT and "max_threads" in agents else name
+        key = LEGACY_LIMIT if name == LIMIT and LEGACY_LIMIT in agents else name
         result[("agents", key)] = agents.get(key, MISSING)
     return result
 
@@ -115,8 +125,8 @@ def merge_config(current: bytes, profile: bytes, *, global_install: bool, keep_e
     for key in PERMISSIONS:
         if key in doc:
             changes.pop(("", key), None)
-    if "max_threads" in doc.get("agents", {}):
-        changes[("agents", "max_threads")] = changes.pop(("agents", LIMIT))
+    if LEGACY_LIMIT in doc.get("agents", {}):
+        changes[("agents", LEGACY_LIMIT)] = changes.pop(("agents", LIMIT))
     return edit(current, doc, changes)
 
 
@@ -134,6 +144,9 @@ def restore_config(current: bytes, installed: bytes, original: bytes, *, global_
         if now.get(path) != value or type(now.get(path)) is not type(value):
             if path == ("", ROOT_EFFORT) and isinstance(now[path], str) and now[path].strip():
                 # Leave the local choice in the user's baseline, including on uninstall.
+                continue
+            if path[1] in (LIMIT, LEGACY_LIMIT) and valid_limit(thread_limit(doc)):
+                # Keep the locally selected value and spelling in the uninstall baseline.
                 continue
             raise ValueError(f"Restore conflict: {path[1]} changed since installation")
         changes[path] = before.get(path, MISSING)

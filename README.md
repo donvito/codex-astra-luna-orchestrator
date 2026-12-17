@@ -124,9 +124,19 @@ installation with a local effort of `high` stays at `high`. Setup reports the
 override during updates and in `--status`. Switching to a different profile
 applies its effort. Uninstall preserves your local choice.
 
-If an older installer reports `Restore conflict: model_reasoning_effort changed
-since installation`, pull the latest changes and retry `./setup.sh --update`.
-The failed check happens before setup writes any managed files.
+If you edited `[agents].max_concurrent_threads_per_session` or its legacy
+spelling `max_threads` after installation, an update keeps your positive
+integer cap across profile and workflow changes. The installed skill uses
+that cap and limits each phase accordingly. `--status` reports the override.
+Pressing Enter at the scale prompt keeps it. Selecting a scale explicitly,
+even the same one, applies that scale and saves your local cap for uninstall.
+Use `--scale profile` to return to the selected profile's default.
+
+If an older installer reports a restore conflict for the thread limit or
+root effort, refresh this checkout and retry the update in the same scope.
+For example, `./setup.sh --update --scale s1` sets the global cap to four.
+Omit `--scale` to keep a local cap. Failed checks occur before setup writes
+any managed files.
 
 `--status` lists the profile, backup location and each managed file's state.
 A modified file may contain unrelated edits that setup can preserve. An update
@@ -270,8 +280,9 @@ Keep them private. The installer removes its record after successful removal.
 A failed write triggers rollback. If a process is interrupted and leaves a
 `.pending` recovery file, inspect that backup before retrying.
 
-The local effort exception covers a nonempty string. Deleting the setting,
-changing its type, or editing another managed setting, role, skill or
+Local effort must be a nonempty string and local concurrency must be a
+positive integer. Removing either setting, changing its type, setting both
+thread-limit keys, or editing another managed setting, role, skill or
 instruction block still triggers a conflict. Save those edits separately
 and restore the installed content before retrying. Setup preserves edits
 outside managed settings and instruction text.

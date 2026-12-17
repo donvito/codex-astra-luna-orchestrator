@@ -69,6 +69,85 @@ class InstallerLifecycleTests(unittest.TestCase):
         self.assertTrue(instructions.is_file())
         self.assertTrue(list(agents.glob("*.toml")))
 
+    def test_local_cap_survives_updates_and_keeps_skill_in_sync(self):
+        for scope, flags, key in (("global", [], "max_concurrent_threads_per_session"),
+                                  ("project", ["--project", self.project], "max_threads")):
+            with self.subTest(scope=scope):
+                skill, config, _, _ = self.paths(scope)
+                if scope == "project":
+                    config.parent.mkdir()
+                    config.write_text("[agents]\nmax_threads = 3\n")
+                self.assertEqual(self.install(scope, "deep-work").returncode, 0)
+                edited = config.read_text().replace(f"{key} = 6", f"{key} = 1 # mine")
+                edited = edited.replace('model_reasoning_effort = "max"', 'model_reasoning_effort = "high"')
+                config.write_text(edited)
+                override = f"Local override: agents.{key} = 1"
+                self.assertIn(override, self.run_setup(*flags, "--status").stdout)
+                for options in ((), ("--workflow", "build-optimized"), ("--profile", "balanced"), ()):
+                    result = self.run_setup(*flags, "--update", *options, "--yes")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("Keeping local concurrency cap 1", result.stdout)
+                    self.assertIn(override, self.run_setup(*flags, "--status").stdout)
+                    self.assertIn(f"{key} = 1 # mine", config.read_text())
+                    policy = skill.read_text()
+                    self.assertIn("Use up to 1 concurrent", policy)
+                    for phase in ("mapping", "exploration", "diagnosis", "pre-build", "independent review"):
+                        self.assertIn(f"1 for {phase}", policy)
+                    self.assertIn("1 concurrent writers", policy)
+                self.assertEqual(self.run_setup(*flags, "--uninstall", "--yes").returncode, 0)
+                self.assertEqual(tomllib.loads(config.read_text()),
+                                 {"agents": {key: 1}, "model_reasoning_effort": "high"})
+
+    def test_explicit_scale_overrides_edited_cap_and_saves_it_for_uninstall(self):
+        key = "max_concurrent_threads_per_session"
+        self.assertEqual(self.install(profile="deep-work").returncode, 0)
+        skill, config, _, _ = self.paths()
+        config.write_text(config.read_text().replace(f"{key} = 6", f"{key} = 4 # local"))
+        for scale, expected in (("s1", 4), ("s2", 8), ("s3", 12), ("profile", 6)):
+            result = self.run_setup("--update", "--scale", scale, "--yes")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(tomllib.loads(config.read_text())["agents"][key], expected)
+            self.assertIn(f"Use up to {expected} concurrent", skill.read_text())
+            self.assertNotIn("Local override: agents.", self.run_setup("--status").stdout)
+        self.assertEqual(self.run_setup("--uninstall", "--yes").returncode, 0)
+        self.assertEqual(tomllib.loads(config.read_text()), {"agents": {key: 4}})
+        self.assertIn("# local", config.read_text())
+
+    def test_reselect_scale_explicitly_or_keep_local_cap_with_enter(self):
+        key = "max_concurrent_threads_per_session"
+        self.assertEqual(self.run_setup("--scale", "s2", "--yes").returncode, 0)
+        skill, config, _, _ = self.paths()
+        config.write_text(config.read_text().replace(f"{key} = 8", f"{key} = 5"))
+        for answer, expected in (("", 5), ("s2", 8)):
+            result = subprocess.run([sys.executable, INSTALLER, "--update", "--configure"],
+                                    input=answer + "\n\ny\n", env=self.env, check=False,
+                                    text=True, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(tomllib.loads(config.read_text())["agents"][key], expected)
+            self.assertIn(f"Use up to {expected} concurrent", skill.read_text())
+        self.assertEqual(self.run_setup("--uninstall", "--yes").returncode, 0)
+        self.assertEqual(tomllib.loads(config.read_text()), {"agents": {key: 5}})
+
+    def test_invalid_caps_and_unrelated_conflicts_leave_installation_untouched(self):
+        self.assertEqual(self.install().returncode, 0)
+        skill, config, _, _ = self.paths()
+        receipt = self.codex_home / "astra-orchestrator/global.json"
+        original = config.read_text()
+        snapshot = (receipt.read_bytes(), skill.read_bytes())
+        key = "max_concurrent_threads_per_session"
+        for value in ("", "0", "-1", "true", "1.0", '"4"', "7"):
+            with self.subTest(value=value):
+                edited = original.replace(f"{key} = 4", f"{key} = {value}" if value else "")
+                if value == "7":
+                    edited = edited.replace("enabled = true", "enabled = false")
+                config.write_text(edited)
+                for action in (("--update", "--scale", "s1"), ("--uninstall",)):
+                    result = self.run_setup(*action, "--yes")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Restore conflict", result.stderr)
+                    self.assertEqual(config.read_text(), edited)
+                    self.assertEqual((receipt.read_bytes(), skill.read_bytes()), snapshot)
+
     def test_v3_scale_workflow_update_preserves_model_override_and_reverts(self):
         for scope, flags in (("global", []), ("project", ["--project", self.project])):
             with self.subTest(scope=scope):

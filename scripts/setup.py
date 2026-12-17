@@ -8,7 +8,9 @@ from pathlib import Path
 import sys
 
 from check_models import check_catalog
-from config_merge import LIMIT, ROOT_EFFORT, merge_config, parse, restore_config
+from config_merge import (
+    LEGACY_LIMIT, LIMIT, ROOT_EFFORT, merge_config, parse, restore_config, thread_limit, valid_limit,
+)
 from install_state import Receipt, decode, encode, read_file
 from orchestration import SCALES, TEMPLATES, WORKFLOWS, render_components, resolve_scale
 from profile_data import ROLES, ROOT, load_profiles
@@ -101,7 +103,9 @@ def select_option(label, options, default):
     for index, (key, description) in enumerate(options.items(), 1):
         print(f"  {index}) {key} - {description}")
     while True:
-        answer = input(f"Select {label} (default {default}): ").strip().lower() or default
+        answer = input(f"Select {label} (default {default}): ").strip().lower()
+        if not answer:
+            return None
         for index, key in enumerate(options, 1):
             if answer in (str(index), key):
                 return key
@@ -111,20 +115,17 @@ def select_option(label, options, default):
 def select_policy(args, receipt, profile):
     # Preserve scripts that pipe the original profile and component prompts.
     interactive = args.configure or (sys.stdin.isatty() and not args.yes and not args.update)
-    scale = args.scale or receipt.scale
+    requested_scale = args.scale
     workflow = args.workflow or receipt.workflow
     if interactive and not args.scale:
         choices = {key: f"{s.name}, up to {s.limit} subagents" for key, s in SCALES.items()}
         choices["profile"] = f"Follow {profile.slug} (up to {profile.limit})"
-        scale = select_option("scale", choices, scale)
+        requested_scale = select_option("scale", choices, receipt.scale)
     if interactive and not args.workflow:
-        workflow = select_option("workflow", WORKFLOWS, workflow)
-    limits = resolve_scale(profile, scale)
+        workflow = select_option("workflow", WORKFLOWS, workflow) or workflow
     if workflow not in WORKFLOWS:
         raise ValueError(f"Unknown workflow {workflow!r}")
-    print(f"Scale: {scale} ({limits.name}, up to {limits.limit} subagents, {limits.writers} writers)")
-    print(f"Workflow: {workflow} ({WORKFLOWS[workflow]})")
-    return scale, workflow
+    return requested_scale or receipt.scale, workflow, requested_scale is not None
 
 
 def target(args):
@@ -158,6 +159,37 @@ def target(args):
     return Receipt(personal, project, paths)
 
 
+def local_thread_limit(doc, installed, prior):
+    """A preserved override already matches the installed snapshot on subsequent runs."""
+    limit = thread_limit(doc if doc is not None else installed)
+    if valid_limit(limit) and (prior.get("local_limit") or limit != thread_limit(installed)):
+        return limit
+    return None
+
+
+def plan_limit(receipt, selected, current, scale, explicit_scale):
+    """Resolve the cap before rendering either the config or the skill."""
+    prior = receipt.files.get("config")
+    if not prior or not selected:
+        return None
+    try:
+        doc = parse(current) if current is not None else None
+        installed = parse(decode(prior["installed"]))
+    except ValueError as error:
+        raise ValueError(f"{receipt.paths['config']}: {error}") from error
+    limit = local_thread_limit(doc, installed, prior)
+    if limit is None:
+        return None
+    if explicit_scale or limit != thread_limit(installed):
+        if ({"config", "skill"} & receipt.files.keys()) - selected:
+            raise ValueError("Update configuration and skill together to change the cap, or use --update.")
+    if explicit_scale:
+        print(f"Applying scale {scale}. Saving local cap {limit} for uninstall.")
+        return None
+    print(f"Keeping local concurrency cap {limit}.")
+    return limit
+
+
 def show_status(receipt):
     if not receipt.files:
         print("Not installed by this installer.")
@@ -181,9 +213,13 @@ def show_status(receipt):
                 print(f"           Invalid configuration: {error}")
                 continue
             agents = doc.get("agents", {})
-            print(f"           Configured cap: {agents.get(LIMIT, agents.get('max_threads'))}")
-            effort = doc.get(ROOT_EFFORT)
+            print(f"           Configured cap: {thread_limit(doc)}")
             installed = parse(decode(entry["installed"]))
+            local_limit = local_thread_limit(doc, installed, entry)
+            if local_limit is not None:
+                key = LEGACY_LIMIT if LEGACY_LIMIT in agents else LIMIT
+                print(f"           Local override: agents.{key} = {local_limit}")
+            effort = doc.get(ROOT_EFFORT)
             overridden = entry.get("local_effort") or effort != installed.get(ROOT_EFFORT)
             if overridden and isinstance(effort, str) and effort.strip():
                 print(f"           Local override: {ROOT_EFFORT} = {effort}")
@@ -248,7 +284,7 @@ def plan_config(current, base, prior, config, personal, same_profile):
                 print(f"Switching profiles. Saving local {ROOT_EFFORT} for uninstall.")
     new = merge_config(base or b"", config,
                        global_install=personal, keep_effort=keep_effort)
-    if keep_effort and current_doc is not None and parse(new) == current_doc:
+    if current_doc is not None and parse(new) == current_doc:
         new = current  # Avoid reformatting a file when only the backup needs updating.
     return new, keep_effort
 
@@ -284,7 +320,7 @@ def run(args):
     if not args.uninstall:
         profile = select_profile(args, receipt.profile)
         print(f"Selected profile: {profile.slug}")
-        scale, workflow = select_policy(args, receipt, profile)
+        scale, workflow, explicit_scale = select_policy(args, receipt, profile)
         if os.environ.get("ASTRA_SKIP_MODEL_CHECK") != "1" and check_catalog(profile):
             print("Continuing with the selected profile despite catalog warnings.")
     names = select_components(receipt, args)
@@ -294,6 +330,10 @@ def run(args):
     selected = set(names) - {"instructions"}
     previous = receipt.files.keys() - {"instructions"}
     installed_profile = profile.slug if profile else None
+    local_limit = None
+    current_config = None
+    if selected and "config" in (previous | selected):
+        current_config = read_file(receipt.paths["config"])
     if profile:
         if not selected:
             if scale != receipt.scale or workflow != receipt.workflow:
@@ -305,16 +345,20 @@ def run(args):
             raise ValueError("Select all managed components to change settings, or use --update.")
         if "skill" not in selected and workflow != receipt.workflow:
             raise ValueError("Select the skill component to change workflow.")
+        local_limit = plan_limit(receipt, selected, current_config, scale, explicit_scale)
+        limits = resolve_scale(profile, scale, local_limit)
+        print(f"Scale: {scale} ({limits.name}, up to {limits.limit} subagents, {limits.writers} writers)")
+        print(f"Workflow: {workflow} ({WORKFLOWS[workflow]})")
         # Render one combination in memory. Default profile copies stay untouched.
         rendered = {key: text.encode("utf-8")
-                    for key, text in render_components(profile, scale, workflow).items()}
+                    for key, text in render_components(profile, scale, workflow, local_limit=local_limit).items()}
 
     # Preflight every selected file before writing any component.
     changes = {}
     records = dict(receipt.files)
     for name in names:
         path = receipt.paths[name]
-        current = read_file(path)
+        current = current_config if name == "config" else read_file(path)
         prior = records.get(name)
         keep_effort = False
         try:
@@ -342,6 +386,8 @@ def run(args):
                 entry["block"] = encode(block)
             if keep_effort:
                 entry["local_effort"] = True
+            if name == "config" and local_limit is not None:
+                entry["local_limit"] = True
             if encode(base) != entry["original"]:
                 entry["base"] = encode(base)
             records[name] = entry
